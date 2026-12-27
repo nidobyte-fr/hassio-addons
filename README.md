@@ -27,6 +27,7 @@ homework tracker.*
 | [**OCPP Backoffice Server**](OCPP-Server/) | Serveur OCPP 1.6 auto-hébergé (CSMS) : pilotage des bornes, suivi des coûts par véhicule et par tarif, programmation de charge, multi-utilisateurs, intégration Home Assistant via MQTT Discovery. | amd64, aarch64 |
 | [**MicroOcpp Simulator**](MicroOcppSimulator/) | Simule une borne OCPP 1.6 pour tester une supervision sans borne physique. | amd64, aarch64, armhf, armv7, i386 |
 | [**NidoJob**](NidoJob/) | Surveille les offres d'emploi des pages d'entreprises et des sites d'emploi (Indeed, HelloWork, LinkedIn) selon vos recherches. Expérimental. | amd64, aarch64 |
+| [**NidoReplay**](NidoReplay/) | Suit vos programmes sur France TV et Arte, télécharge les nouveaux épisodes en replay et les range pour Plex, Emby ou Jellyfin. Expérimental. | amd64, aarch64 |
 | [**Brightspace Agenda**](Brightspace-Agenda/) | Suivi des devoirs, sessions live et ateliers pour les établissements sous Brightspace by D2L, avec panneau latéral. | amd64, aarch64 |
 
 La documentation de chaque add-on est dans son onglet **Documentation** dans
@@ -38,7 +39,7 @@ Home Assistant, et dans le `DOCS.md` de son dossier.
 - `dev` : versions en cours de test, installables en ajoutant le dépôt avec
   l'URL `https://github.com/nidobyte-fr/hassio-addons#dev`.
 
-MCP Gateway, OCPP Backoffice Server et NidoJob utilisent des images multi-arch
+MCP Gateway, OCPP Backoffice Server, NidoJob et NidoReplay utilisent des images multi-arch
 précompilées, publiées sur GHCR (`ghcr.io/nidobyte-fr/...`) par GitHub Actions :
 Home Assistant télécharge l'image au lieu de la construire.
 
