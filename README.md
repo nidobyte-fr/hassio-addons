@@ -33,6 +33,16 @@ homework tracker.*
 La documentation de chaque add-on est dans son onglet **Documentation** dans
 Home Assistant, et dans le `DOCS.md` de son dossier.
 
+## Docker sans Home Assistant
+
+OCPP Backoffice Server et MCP Gateway fonctionnent aussi en Docker seul, avec
+la même image :
+
+- **Docker Compose** : `docker-compose.yml` dans le dossier de l'application.
+- **Portainer** : dans **Settings > App Templates**, indiquez l'URL
+  `https://raw.githubusercontent.com/nidobyte-fr/hassio-addons/dev/portainer/templates.json`.
+  Elle remplace le catalogue par défaut de Portainer.
+
 ## Branches et images
 
 - `main` : versions publiées.

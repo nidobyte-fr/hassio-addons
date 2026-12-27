@@ -1,0 +1,22 @@
+# Installation without Home Assistant. Start with: docker compose up -d
+services:
+  mcp-gateway:
+    image: ghcr.io/nidobyte-fr/mcp-gateway:${MCPGW_IMAGE_VERSION:-0.17.0}
+    container_name: mcp-gateway
+    restart: unless-stopped
+    environment:
+      # Required: replaces the Home Assistant login in front of the web page.
+      # Any user name is accepted, only the password counts.
+      MCPGW_UI_PASSWORD: ${MCPGW_UI_PASSWORD:?set MCPGW_UI_PASSWORD in a .env file}
+      # Optional: publish the gateway entities to Home Assistant over MQTT.
+      MCPGW_MQTT_HOST: ${MCPGW_MQTT_HOST:-}
+      MCPGW_MQTT_PORT: ${MCPGW_MQTT_PORT:-1883}
+      MCPGW_MQTT_USERNAME: ${MCPGW_MQTT_USERNAME:-}
+      MCPGW_MQTT_PASSWORD: ${MCPGW_MQTT_PASSWORD:-}
+    ports:
+      - "8780:8780" # MCP endpoint
+      # Web page, plain HTTP: keep it on your network or behind an HTTPS proxy.
+      - "8099:8099"
+    volumes:
+      - ./data:/data
+      - ./config:/config

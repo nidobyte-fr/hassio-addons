@@ -539,6 +539,20 @@ problem sensor: it works for some clients and silently not for others.
 
 ### Standalone (Docker...)
 
+The same image runs without Home Assistant. Copy `docker-compose.yml`, then:
+
+```
+echo "MCPGW_UI_PASSWORD=a-long-password" > .env
+docker compose up -d
+```
+
+The web page is on `http://<host>:8099` (any user name, the password you
+set) and the MCP endpoint on `http://<host>:8780/mcp`. Without
+`MCPGW_UI_PASSWORD`, the page refuses every request. It is plain HTTP and
+gives access to the keys of your servers: keep port 8099 on your network, or
+put it behind an HTTPS proxy. The app is also in the Portainer catalog of the
+repository (`portainer` folder).
+
 Outside Home Assistant, the entities options can also be given as
 environment variables `MCPGW_<OPTION>` in capitals, for instance:
 

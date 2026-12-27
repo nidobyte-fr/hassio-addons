@@ -537,6 +537,7 @@ def test_page_refuses_local_processes(app, monkeypatch):
     """Local MCP servers run in the container: 127.0.0.1 must not reach the
     page, its API keys and the secrets of the servers."""
     monkeypatch.setattr(app.manager, "UI_ALLOW_ALL", False)
+    monkeypatch.setattr(app.manager, "ADDON", True)
     for method, path in (("GET", "api/state"), ("GET", "api/raw"), ("POST", "api/clients")):
         req = urllib.request.Request(app.base + path, b"{}", {"Content-Type": "application/json"}, method=method)
         with pytest.raises(urllib.error.HTTPError) as err:
@@ -553,3 +554,57 @@ def test_children_do_not_get_the_supervisor_token(monkeypatch):
     assert env == {"PATH": "/usr/bin", "HOME": "/data", "API_KEY": "own", "FLAG": "True"}
     # The entry of a server may still pass a variable of its own on purpose.
     assert process_env.child_env({"SUPERVISOR_TOKEN": "given"}, base=base)["SUPERVISOR_TOKEN"] == "given"
+
+
+def _status(app, password=None, method="GET", path="api/state", headers=None):
+    import base64
+    headers = dict(headers or {})
+    if password is not None:
+        headers["Authorization"] = "Basic " + base64.b64encode(f"any:{password}".encode()).decode()
+    req = urllib.request.Request(app.base + path, b"{}" if method != "GET" else None, headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=10) as response:
+            return response.status
+    except urllib.error.HTTPError as err:
+        return err.code
+
+
+def _standalone(app, monkeypatch, password):
+    monkeypatch.setattr(app.manager, "UI_ALLOW_ALL", False)
+    monkeypatch.setattr(app.manager, "ADDON", False)
+    monkeypatch.setattr(app.manager, "UI_PASSWORD", password)
+
+
+def test_standalone_page_needs_a_password(app, monkeypatch):
+    _standalone(app, monkeypatch, "")
+    assert _status(app, "") == 403
+    _standalone(app, monkeypatch, "sécret")
+    assert _status(app) == 401
+    assert _status(app, "wrong") == 401
+    assert _status(app, "sécret") == 200
+
+
+def test_standalone_does_not_trust_the_ingress_address(app, monkeypatch):
+    _standalone(app, monkeypatch, "secret")
+    monkeypatch.setattr(app.manager, "INGRESS_PEERS", {"127.0.0.1"})
+    assert _status(app) == 401
+
+
+def test_addon_ignores_the_password(app, monkeypatch):
+    _standalone(app, monkeypatch, "secret")
+    monkeypatch.setattr(app.manager, "ADDON", True)
+    assert _status(app, "secret") == 403
+
+
+def test_standalone_refuses_other_sites(app, monkeypatch):
+    _standalone(app, monkeypatch, "secret")
+    assert _status(app, "secret", "POST", "api/nothing", {"Origin": "https://evil.example"}) == 403
+    own = app.base.rstrip("/")
+    assert _status(app, "secret", "POST", "api/nothing", {"Origin": own}) == 404
+
+
+def test_standalone_limits_wrong_passwords(app, monkeypatch):
+    _standalone(app, monkeypatch, "secret")
+    for _ in range(app.manager.LOGIN_MAX_FAILURES):
+        assert _status(app, "wrong") == 401
+    assert _status(app, "secret") == 429

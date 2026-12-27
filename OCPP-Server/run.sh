@@ -2,7 +2,9 @@
 set -e
 
 mkdir -p /data
-eval "$(python3 /opt/ocpp-server/resolve_config.py)"
+# En deux temps : avec eval "$(...)", une erreur de configuration serait ignorée.
+config="$(python3 /opt/ocpp-server/resolve_config.py)"
+eval "$config"
 
 echo "[OCPP Backoffice] Démarrage sur le port 8000..."
 cd /opt/ocpp-server

@@ -8,6 +8,7 @@ propre pour l'auto-détection du broker MQTT via l'API service du Supervisor.
 import json
 import os
 import secrets
+import sys
 import urllib.request
 
 
@@ -44,9 +45,46 @@ def fetch_supervisor_mqtt_service() -> dict:
         return {}
 
 
+def is_addon() -> bool:
+    """Vrai sous Home Assistant : le Supervisor fournit toujours ce jeton et
+    écrit les options de l'add-on dans /data/options.json."""
+    return bool(os.environ.get("SUPERVISOR_TOKEN")) or os.path.exists("/data/options.json")
+
+
+def options_from_env(env) -> dict:
+    """Docker sans Home Assistant : mêmes réglages, en variables d'environnement.
+
+    Le mot de passe est obligatoire (pas de valeur par défaut devinable) et
+    MQTT n'est actif que si un broker est indiqué, puisqu'aucun Supervisor
+    n'est là pour en proposer un."""
+    password = env.get("OCPP_ADMIN_PASSWORD", "")
+    if password in ("", "admin", "changeme"):
+        raise SystemExit("[OCPP Backoffice] ERREUR : définissez OCPP_ADMIN_PASSWORD "
+                         "(ni vide, ni « admin », ni « changeme »).")
+    host = env.get("MQTT_HOST", "")
+    enabled = env.get("MQTT_ENABLED", "").strip().lower()
+    wanted = enabled in ("1", "true", "yes", "on") if enabled else bool(host)
+    if wanted and not host:
+        raise SystemExit("[OCPP Backoffice] ERREUR : MQTT_ENABLED est actif mais MQTT_HOST est vide.")
+    return {
+        "admin_password": password,
+        "mqtt_enabled": wanted,
+        "mqtt_host": host,
+        "mqtt_port": env.get("MQTT_PORT") or 1883,
+        "mqtt_username": env.get("MQTT_USERNAME", ""),
+        "mqtt_password": env.get("MQTT_PASSWORD", ""),
+        "mqtt_base_topic": env.get("MQTT_BASE_TOPIC") or "ocppserver",
+    }
+
+
 def main():
     lines = []
-    options = load_options()
+    if is_addon():
+        options = load_options()
+    else:
+        options = options_from_env(os.environ)
+        print("[OCPP Backoffice] Docker sans Home Assistant, MQTT "
+              + ("actif" if options["mqtt_enabled"] else "inactif"), file=sys.stderr)
 
     lines.append(f"export OCPP_ADMIN_PASSWORD={sh_quote(options.get('admin_password', 'admin'))}")
 
