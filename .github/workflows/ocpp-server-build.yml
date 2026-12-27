@@ -123,3 +123,21 @@ jobs:
           image-tags: |
             ${{ needs.version.outputs.version }}
           registry-prefix: ${{ env.REGISTRY_PREFIX }}
+
+  dockerhub:
+    name: Docker Hub
+    needs: [version, build, manifest]
+    # Sur main, « manifest » est sauté : l'image a déjà été publiée depuis dev.
+    if: >-
+      !failure() && !cancelled() && github.event_name != 'pull_request'
+      && (github.ref_name == 'dev' || github.ref_name == 'main')
+    permissions:
+      contents: read
+      packages: read
+    uses: ./.github/workflows/dockerhub-copy.yml
+    with:
+      image: ocppserver
+      version: ${{ needs.version.outputs.version }}
+    secrets:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
