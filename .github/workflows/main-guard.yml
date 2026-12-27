@@ -1,0 +1,23 @@
+name: Garde-fou main
+
+# Empêche de publier sur main un add-on encore réservé à dev, listé dans
+# .github/dev-only.txt. Bloquant si la règle de protection de main exige
+# la vérification « Garde-fou main ».
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    name: Garde-fou main
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Add-ons réservés à dev
+        run: sh .github/scripts/main-guard.sh
