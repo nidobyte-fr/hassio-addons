@@ -6,7 +6,7 @@ name: Pages Docker Hub
 
 on:
   push:
-    branches: [dev]
+    branches: [main]
     paths:
       - "dockerhub/**"
       - ".github/workflows/dockerhub-description.yml"

@@ -2,8 +2,8 @@ name: Copie vers Docker Hub
 
 # Recopie sur Docker Hub une image déjà publiée sur GHCR, sans la reconstruire :
 # le contenu est identique aux deux adresses. Appelé par les workflows de build.
-#   - depuis dev  : étiquettes <version> et dev ;
-#   - depuis main : étiquettes <version> et latest (image publiée depuis dev).
+# Seulement depuis main, réservée aux versions stables : étiquettes <version> et
+# latest. Depuis dev, rien n'est copié.
 # Sans les secrets DOCKERHUB_USERNAME et DOCKERHUB_TOKEN, ne fait rien.
 
 on:
@@ -27,6 +27,7 @@ permissions:
 jobs:
   copy:
     name: Copier l'image
+    if: github.ref_name == 'main'
     runs-on: ubuntu-latest
     permissions:
       packages: read # lecture de l'image sur GHCR
@@ -34,7 +35,6 @@ jobs:
       SOURCE: ghcr.io/nidobyte-fr/${{ inputs.image }}
       TARGET: docker.io/nidobyte/${{ inputs.image }}
       VERSION: ${{ inputs.version }}
-      CHANNEL: ${{ github.ref_name == 'main' && 'latest' || 'dev' }}
       HUB_USER: ${{ secrets.DOCKERHUB_USERNAME }}
       HUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
       GH_ACTOR: ${{ github.actor }}
@@ -49,5 +49,5 @@ jobs:
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GH_ACTOR" --password-stdin
           echo "$HUB_TOKEN" | docker login docker.io -u "$HUB_USER" --password-stdin
           docker buildx imagetools create \
-            --tag "${TARGET}:${VERSION}" --tag "${TARGET}:${CHANNEL}" "${SOURCE}:${VERSION}"
-          docker buildx imagetools inspect "${TARGET}:${CHANNEL}"
+            --tag "${TARGET}:${VERSION}" --tag "${TARGET}:latest" "${SOURCE}:${VERSION}"
+          docker buildx imagetools inspect "${TARGET}:latest"

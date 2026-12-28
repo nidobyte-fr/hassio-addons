@@ -11,7 +11,7 @@ docker run -d --name mcp-gateway --restart unless-stopped \
   -e MCPGW_UI_PASSWORD=un-mot-de-passe-long \
   -p 8780:8780 -p 8099:8099 \
   -v mcp-gateway-data:/data -v mcp-gateway-config:/config \
-  nidobyte/mcp-gateway:dev
+  nidobyte/mcp-gateway:latest
 ```
 
 - Page de gestion : `http://<hôte>:8099` (nom d'utilisateur libre, mot de passe choisi)
@@ -21,16 +21,15 @@ docker run -d --name mcp-gateway --restart unless-stopped \
 
 ## Étiquettes
 
+- `latest` : dernière version stable
 - `<version>` : une version précise
-- `dev` : version en test
-- `latest` : version stable, quand elle est publiée
 
 Architectures : `amd64`, `arm64`.
 
 ## Liens
 
-- [Documentation](https://github.com/nidobyte-fr/hassio-addons/blob/dev/MCP-Gateway/DOCS.md)
-- [docker-compose.yml](https://github.com/nidobyte-fr/hassio-addons/blob/dev/MCP-Gateway/docker-compose.yml)
+- [Documentation](https://github.com/nidobyte-fr/hassio-addons/blob/main/MCP-Gateway/DOCS.md)
+- [docker-compose.yml](https://github.com/nidobyte-fr/hassio-addons/blob/main/MCP-Gateway/docker-compose.yml)
 - [Signaler un problème](https://github.com/nidobyte-fr/hassio-addons/issues)
 
 Disponible aussi en add-on Home Assistant.

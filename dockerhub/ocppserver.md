@@ -11,7 +11,7 @@ docker run -d --name ocppserver --restart unless-stopped \
   -e OCPP_ADMIN_PASSWORD=un-mot-de-passe-long \
   -p 8000:8000 \
   -v ocppserver-data:/data \
-  nidobyte/ocppserver:dev
+  nidobyte/ocppserver:latest
 ```
 
 - Interface : `http://<hôte>:8000/admin`, compte `admin`
@@ -23,16 +23,15 @@ MQTT est facultatif : `MQTT_HOST`, `MQTT_PORT`, `MQTT_USERNAME`, `MQTT_PASSWORD`
 
 ## Étiquettes
 
+- `latest` : dernière version stable
 - `<version>` : une version précise
-- `dev` : version en test
-- `latest` : version stable, quand elle est publiée
 
 Architectures : `amd64`, `arm64`.
 
 ## Liens
 
-- [Documentation](https://github.com/nidobyte-fr/hassio-addons/blob/dev/OCPP-Server/DOCS.md)
-- [docker-compose.yml](https://github.com/nidobyte-fr/hassio-addons/blob/dev/OCPP-Server/docker-compose.yml)
+- [Documentation](https://github.com/nidobyte-fr/hassio-addons/blob/main/OCPP-Server/DOCS.md)
+- [docker-compose.yml](https://github.com/nidobyte-fr/hassio-addons/blob/main/OCPP-Server/docker-compose.yml)
 - [Signaler un problème](https://github.com/nidobyte-fr/hassio-addons/issues)
 
 Disponible aussi en add-on Home Assistant.
