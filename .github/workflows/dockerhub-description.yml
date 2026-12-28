@@ -1,0 +1,46 @@
+name: Pages Docker Hub
+
+# Envoie sur Docker Hub la description et la page de chaque image, à partir du
+# dossier dockerhub/. DOCKERHUB_TOKEN doit avoir les droits Read, Write, Delete :
+# Docker Hub refuse cette modification avec un jeton Read & Write.
+
+on:
+  push:
+    branches: [dev]
+    paths:
+      - "dockerhub/**"
+      - ".github/workflows/dockerhub-description.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  description:
+    name: ${{ matrix.image }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: mcp-gateway
+            short: "Un seul point d'accès MCP sécurisé pour Claude, ChatGPT et autres, devant vos serveurs MCP."
+          - image: ocppserver
+            short: "Serveur OCPP 1.6 auto-hébergé : bornes de recharge, coûts, programmation, MQTT."
+    env:
+      IMAGE: ${{ matrix.image }}
+      SHORT: ${{ matrix.short }}
+      HUB_USER: ${{ secrets.DOCKERHUB_USERNAME }}
+      HUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Mettre à jour la page
+        run: |
+          api=https://hub.docker.com/v2
+          jwt=$(jq -n '{identifier: env.HUB_USER, secret: env.HUB_TOKEN}' \
+            | curl -sS --fail-with-body -H 'Content-Type: application/json' -d @- "$api/auth/token" \
+            | jq -r '.access_token')
+          echo "::add-mask::$jwt"
+          jq -n --rawfile page "dockerhub/${IMAGE}.md" '{description: env.SHORT, full_description: $page}' \
+            | curl -sS --fail-with-body -X PATCH -H 'Content-Type: application/json' \
+              -H "Authorization: Bearer $jwt" -d @- "$api/repositories/nidobyte/${IMAGE}/" \
+            | jq '{name, description}'
