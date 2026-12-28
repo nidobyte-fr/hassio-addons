@@ -1,0 +1,53 @@
+name: Copie vers Docker Hub
+
+# Recopie sur Docker Hub une image déjà publiée sur GHCR, sans la reconstruire :
+# le contenu est identique aux deux adresses. Appelé par les workflows de build.
+# Seulement depuis main, réservée aux versions stables : étiquettes <version> et
+# latest. Depuis dev, rien n'est copié.
+# Sans les secrets DOCKERHUB_USERNAME et DOCKERHUB_TOKEN, ne fait rien.
+
+on:
+  workflow_call:
+    inputs:
+      image:
+        required: true
+        type: string
+      version:
+        required: true
+        type: string
+    secrets:
+      DOCKERHUB_USERNAME:
+        required: false
+      DOCKERHUB_TOKEN:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  copy:
+    name: Copier l'image
+    if: github.ref_name == 'main'
+    runs-on: ubuntu-latest
+    permissions:
+      packages: read # lecture de l'image sur GHCR
+    env:
+      SOURCE: ghcr.io/nidobyte-fr/${{ inputs.image }}
+      TARGET: docker.io/nidobyte/${{ inputs.image }}
+      VERSION: ${{ inputs.version }}
+      HUB_USER: ${{ secrets.DOCKERHUB_USERNAME }}
+      HUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+      GH_ACTOR: ${{ github.actor }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Copier GHCR vers Docker Hub
+        run: |
+          if [ -z "$HUB_USER" ] || [ -z "$HUB_TOKEN" ]; then
+            echo "::notice::Secrets Docker Hub absents, copie ignorée."
+            exit 0
+          fi
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GH_ACTOR" --password-stdin
+          echo "$HUB_TOKEN" | docker login docker.io -u "$HUB_USER" --password-stdin
+          docker buildx imagetools create \
+            --tag "${TARGET}:${VERSION}" --tag "${TARGET}:latest" "${SOURCE}:${VERSION}"
+          docker buildx imagetools inspect "${TARGET}:latest"

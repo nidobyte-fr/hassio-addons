@@ -176,7 +176,7 @@ async def on_startup():
     asyncio.create_task(freeze_probe.run_heartbeat())
 
 
-APP_VERSION = "0.19.48"
+APP_VERSION = "0.19.49"
 
 
 @app.get("/healthz")

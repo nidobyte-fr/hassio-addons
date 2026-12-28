@@ -17,7 +17,7 @@ homework tracker.*
    `https://github.com/nidobyte-fr/hassio-addons`.
 2. Rafraîchissez la boutique (**⋮ > Rechercher des mises à jour**) : les
    add-ons ci-dessous apparaissent dans la section
-   « OCPP, MCP Gateway et autres add-ons ».
+   « Nidobyte ».
 
 ## Add-ons
 
@@ -30,6 +30,16 @@ homework tracker.*
 
 La documentation de chaque add-on est dans son onglet **Documentation** dans
 Home Assistant, et dans le `DOCS.md` de son dossier.
+
+## Docker sans Home Assistant
+
+OCPP Backoffice Server et MCP Gateway fonctionnent aussi en Docker seul, avec
+la même image :
+
+- **Docker Compose** : `docker-compose.yml` dans le dossier de l'application.
+- **Portainer** : dans **Settings > App Templates**, indiquez l'URL
+  `https://raw.githubusercontent.com/nidobyte-fr/hassio-addons/main/portainer/templates.json`.
+  Elle remplace le catalogue par défaut de Portainer.
 
 ## Branches et images
 

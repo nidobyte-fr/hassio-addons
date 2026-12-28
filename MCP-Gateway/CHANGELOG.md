@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.17.0
+
+- Works in Docker without Home Assistant, with the same image: a
+  `docker-compose.yml` is provided and the app is in the Portainer catalog of
+  the repository (see the documentation).
+- Outside Home Assistant, the web page is protected by the password set in
+  `MCPGW_UI_PASSWORD`. Without it, the page refuses every request.
+- Nothing changes for the Home Assistant add-on: its page is still reachable
+  only through Home Assistant.
+
 ## 0.16.6
 
 - The former address of the default repository and the former names of its
