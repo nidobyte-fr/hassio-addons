@@ -1,4 +1,4 @@
-# OCPP Backoffice Server (Home Assistant Addon)
+# OCPP Server (Home Assistant Addon)
 
 Serveur OCPP 1.6 auto-hébergé (CSMS) pour piloter une ou plusieurs bornes de recharge de véhicule électrique, avec API REST, interface d'administration complète et intégration native à Home Assistant. Cœur backoffice d'un écosystème de recharge personnel : une seule ou plusieurs bornes, en local ou en relais transparent vers leur serveur officiel, avec suivi des coûts, des véhicules et de la consommation au fil des charges.
 

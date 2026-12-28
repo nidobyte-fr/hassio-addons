@@ -59,13 +59,13 @@ def options_from_env(env) -> dict:
     n'est là pour en proposer un."""
     password = env.get("OCPP_ADMIN_PASSWORD", "")
     if password in ("", "admin", "changeme"):
-        raise SystemExit("[OCPP Backoffice] ERREUR : définissez OCPP_ADMIN_PASSWORD "
+        raise SystemExit("[OCPP Server] ERREUR : définissez OCPP_ADMIN_PASSWORD "
                          "(ni vide, ni « admin », ni « changeme »).")
     host = env.get("MQTT_HOST", "")
     enabled = env.get("MQTT_ENABLED", "").strip().lower()
     wanted = enabled in ("1", "true", "yes", "on") if enabled else bool(host)
     if wanted and not host:
-        raise SystemExit("[OCPP Backoffice] ERREUR : MQTT_ENABLED est actif mais MQTT_HOST est vide.")
+        raise SystemExit("[OCPP Server] ERREUR : MQTT_ENABLED est actif mais MQTT_HOST est vide.")
     return {
         "admin_password": password,
         "mqtt_enabled": wanted,
@@ -83,7 +83,7 @@ def main():
         options = load_options()
     else:
         options = options_from_env(os.environ)
-        print("[OCPP Backoffice] Docker sans Home Assistant, MQTT "
+        print("[OCPP Server] Docker sans Home Assistant, MQTT "
               + ("actif" if options["mqtt_enabled"] else "inactif"), file=sys.stderr)
 
     lines.append(f"export OCPP_ADMIN_PASSWORD={sh_quote(options.get('admin_password', 'admin'))}")

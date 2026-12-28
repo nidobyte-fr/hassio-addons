@@ -106,7 +106,7 @@ def _device_info(charger_id: str, display_name: str | None = None) -> dict:
     return {
         "identifiers": [f"ocppserver_{slug}"],
         "name": display_name or f"Borne {charger_id}",
-        "manufacturer": "OCPP Backoffice Server",
+        "manufacturer": "OCPP Server",
     }
 
 
@@ -539,7 +539,7 @@ def _vehicle_device_info(vehicle_id: int, name: str) -> dict:
     return {
         "identifiers": [f"ocppserver_vehicle_{vehicle_id}"],
         "name": name,
-        "manufacturer": "OCPP Backoffice Server",
+        "manufacturer": "OCPP Server",
         "model": "Véhicule",
     }
 

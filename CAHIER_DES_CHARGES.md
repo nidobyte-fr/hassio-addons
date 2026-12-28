@@ -85,7 +85,7 @@ L'app est dans Home Assistant si `SUPERVISOR_TOKEN` existe.
 | App | Page (hôte) | Autre port |
 |---|---|---|
 | MCP Gateway | 8099 | 8780 (MCP) |
-| OCPP Backoffice Server | 8000 | le même (bornes) |
+| OCPP Server | 8000 | le même (bornes) |
 | NidoJob | 8101 | |
 | NidoReplay | 8102 | |
 | NidoFête | 8103 | 8098 (invités) |

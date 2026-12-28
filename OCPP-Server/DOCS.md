@@ -1,4 +1,4 @@
-# OCPP Server (Backoffice)
+# OCPP Server
 
 Serveur OCPP 1.6 (CSMS) auto-hébergé : accueille une ou plusieurs bornes, avec pour chacune un choix entre pilotage local complet ou relais transparent vers le serveur officiel du fabricant. Interface d'administration complète, comptes multi-utilisateurs, suivi des coûts par véhicule et par tarif, programmation de charge, et intégration Home Assistant via MQTT Discovery.
 

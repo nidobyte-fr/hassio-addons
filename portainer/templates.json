@@ -4,7 +4,7 @@
     {
       "id": 1,
       "type": 1,
-      "title": "OCPP Backoffice Server",
+      "title": "OCPP Server",
       "name": "ocppserver",
       "description": "Serveur OCPP 1.6 auto-hébergé (CSMS) : pilotage des bornes de recharge, coûts, programmation, MQTT.",
       "note": "Interface : <code>http://hôte:8000/admin</code>, compte <code>admin</code>. Bornes : <code>ws://hôte:8000/ocpp/identifiant</code>.",
@@ -13,7 +13,7 @@
       ],
       "platform": "linux",
       "logo": "https://raw.githubusercontent.com/nidobyte-fr/hassio-addons/main/OCPP-Server/icon.png",
-      "image": "ghcr.io/nidobyte-fr/ocppserver:0.19.50",
+      "image": "ghcr.io/nidobyte-fr/ocppserver:0.19.51",
       "restart_policy": "unless-stopped",
       "ports": [
         "8000:8000/tcp"

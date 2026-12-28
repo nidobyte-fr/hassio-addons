@@ -1,4 +1,4 @@
-# OCPP Backoffice Server
+# OCPP Server
 
 Serveur OCPP 1.6 auto-hébergé (CSMS) pour piloter une ou plusieurs bornes de recharge : démarrage et arrêt à distance, coûts par véhicule et par tarif, programmation, multi-utilisateurs, MQTT.
 

@@ -1,3 +1,7 @@
+## 0.19.51
+
+- L'add-on s'appelle désormais **OCPP Server** partout, comme dans son interface (auparavant « OCPP Backoffice Server » dans la boutique). Rien d'autre ne change : réglages, données, entités et adresse des bornes sont conservés.
+
 ## 0.19.50
 
 - **Sécurité** : après 10 mots de passe erronés en 5 minutes, la connexion est bloquée quelques minutes pour l'adresse en cause. Les autres appareils et les bornes ne sont pas affectés. Derrière un proxy, l'adresse du visiteur est lue dans l'en-tête `X-Forwarded-For`.
