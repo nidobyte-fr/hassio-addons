@@ -15,9 +15,6 @@ NidoFete : port facultatif de la page
 NidoJob : option admin_password
 NidoJob : port Docker 8099 déjà pris
 NidoJob : port facultatif de la page
-NidoReplay : option admin_password
-NidoReplay : port Docker 8099 déjà pris
-NidoReplay : port facultatif de la page
 OCPP-Server : HEALTHCHECK
 OCPP-Server : fichier translations/en.yaml
 OCPP-Server : fichier translations/fr.yaml
