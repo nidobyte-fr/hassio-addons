@@ -62,7 +62,7 @@ jobs:
           start() {
             mkdir -p addon && echo "$1" > addon/options.json
             docker rm -f addon >/dev/null 2>&1 || true
-            docker run -d --name addon --network hassio -p 8199:8099 -e SUPERVISOR_TOKEN=x -v "$PWD/addon:/data" nidoreplay:smoke
+            docker run -d --name addon --network hassio --ip 172.30.32.10 -p 8199:8099 -e SUPERVISOR_TOKEN=x -v "$PWD/addon:/data" nidoreplay:smoke
             for _ in $(seq 30); do [ "$(code http://127.0.0.1:8199/api/health)" = 200 ] && return; sleep 1; done
           }
           start '{"log_level":"info"}'
