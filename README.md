@@ -41,7 +41,7 @@ la même image :
 
 - **Docker Compose** : `docker-compose.yml` dans le dossier de l'application.
 - **Portainer** : dans **Settings > App Templates**, indiquez l'URL
-  `https://raw.githubusercontent.com/nidobyte-fr/hassio-addons/dev/portainer/templates.json`.
+  `https://raw.githubusercontent.com/nidobyte-fr/hassio-addons/main/portainer/templates.json`.
   Elle remplace le catalogue par défaut de Portainer.
 
 ## Branches et images

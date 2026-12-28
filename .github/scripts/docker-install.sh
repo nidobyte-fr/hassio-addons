@@ -18,10 +18,10 @@ ready() {
 
 case $app in
 MCP-Gateway)
-    password=MCPGW_UI_PASSWORD broker=MCPGW_MQTT_HOST url=http://localhost:8099/ topic='homeassistant/#'
+    password=MCPGW_UI_PASSWORD broker=MCPGW_MQTT_HOST url=http://localhost:8099/
     page() { code -u "x:$1" "$url"; } ;;
 OCPP-Server)
-    password=OCPP_ADMIN_PASSWORD broker=MQTT_HOST url=http://localhost:8000/admin topic='#'
+    password=OCPP_ADMIN_PASSWORD broker=MQTT_HOST url=http://localhost:8000/admin
     page() { code -d "username=admin" --data-urlencode "password=$1" http://localhost:8000/api/auth/login; } ;;
 *) echo "App inconnue : $app"; exit 1 ;;
 esac
@@ -49,5 +49,10 @@ ready "$url"
 expect "accès conservé après recréation" 200 "$(page "$secret")"
 sudo ls data | sort | comm -23 /tmp/avant - | grep . && { echo "::error::$app a perdu des données"; exit 1; }
 echo "ok : données conservées"
-docker exec broker mosquitto_sub -t "$topic" -C 1 -W 60 -F '%t' || { echo "::error::$app ne publie rien en MQTT"; exit 1; }
+mqtt() {
+    # Sans borne, OCPP-Server n'a rien à publier : on vérifie sa connexion.
+    if [ "$app" = OCPP-Server ]; then docker logs ocppserver 2>&1 | grep "Connecté au broker MQTT"
+    else docker exec broker mosquitto_sub -t 'homeassistant/#' -C 1 -W 5 -F '%t'; fi
+}
+for i in $(seq 12); do mqtt && break; [ "$i" = 12 ] && { echo "::error::$app : MQTT ne fonctionne pas"; exit 1; }; sleep 5; done
 echo "ok : MQTT"

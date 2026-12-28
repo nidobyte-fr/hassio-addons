@@ -12,7 +12,7 @@
         "Domotique"
       ],
       "platform": "linux",
-      "logo": "https://raw.githubusercontent.com/nidobyte-fr/hassio-addons/dev/OCPP-Server/icon.png",
+      "logo": "https://raw.githubusercontent.com/nidobyte-fr/hassio-addons/main/OCPP-Server/icon.png",
       "image": "ghcr.io/nidobyte-fr/ocppserver:0.19.49",
       "restart_policy": "unless-stopped",
       "ports": [
@@ -60,7 +60,7 @@
         "IA"
       ],
       "platform": "linux",
-      "logo": "https://raw.githubusercontent.com/nidobyte-fr/hassio-addons/dev/MCP-Gateway/icon.png",
+      "logo": "https://raw.githubusercontent.com/nidobyte-fr/hassio-addons/main/MCP-Gateway/icon.png",
       "image": "ghcr.io/nidobyte-fr/mcp-gateway:0.17.0",
       "restart_policy": "unless-stopped",
       "ports": [
