@@ -17,7 +17,7 @@ homework tracker.*
    `https://github.com/nidobyte-fr/hassio-addons`.
 2. Rafraîchissez la boutique (**⋮ > Rechercher des mises à jour**) : les
    add-ons ci-dessous apparaissent dans la section
-   « OCPP, MCP Gateway et autres add-ons ».
+   « Nidobyte ».
 
 ## Add-ons
 
