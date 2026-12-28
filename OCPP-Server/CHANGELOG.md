@@ -1,3 +1,8 @@
+## 0.19.50
+
+- **Sécurité** : après 10 mots de passe erronés en 5 minutes, la connexion est bloquée quelques minutes pour l'adresse en cause. Les autres appareils et les bornes ne sont pas affectés. Derrière un proxy, l'adresse du visiteur est lue dans l'en-tête `X-Forwarded-For`.
+- **Sécurité** : le temps de réponse ne révèle plus si un nom d'utilisateur existe.
+
 ## 0.19.49
 
 - **Nouveau** : installation possible en Docker sans Home Assistant, avec la même image. Un `docker-compose.yml` est fourni et l'application figure dans le catalogue Portainer du dépôt (voir Documentation). Les réglages se font par variables d'environnement ; le mot de passe admin est obligatoire et les valeurs `admin` et `changeme` sont refusées ; MQTT n'est actif que si un broker est indiqué.

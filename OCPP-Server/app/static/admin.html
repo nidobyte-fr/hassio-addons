@@ -1085,7 +1085,7 @@ async function login() {
   const username = document.getElementById("username").value;
   const password = document.getElementById("password").value;
   const resp = await fetch("api/auth/login", { method: "POST", body: new URLSearchParams({ username, password }) });
-  if (!resp.ok) { document.getElementById("login-error").textContent = "Identifiants invalides"; return; }
+  if (!resp.ok) { document.getElementById("login-error").textContent = resp.status === 429 ? "Trop d'essais, réessayez dans quelques minutes." : "Identifiants invalides"; return; }
   token = (await resp.json()).access_token;
   localStorage.setItem("ocpp_token", token);
   showApp();

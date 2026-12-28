@@ -21,4 +21,3 @@ NidoReplay : port facultatif de la page
 OCPP-Server : HEALTHCHECK
 OCPP-Server : fichier translations/en.yaml
 OCPP-Server : fichier translations/fr.yaml
-OCPP-Server : tests dans le workflow
