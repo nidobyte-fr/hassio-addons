@@ -1,0 +1,21 @@
+# Installation sans Home Assistant. Lancer avec : docker compose up -d
+services:
+  ocppserver:
+    image: ghcr.io/nidobyte-fr/ocppserver:${OCPP_VERSION:-0.19.49}
+    container_name: ocppserver
+    restart: unless-stopped
+    environment:
+      # Obligatoire. Réappliqué au compte « admin » à chaque démarrage.
+      OCPP_ADMIN_PASSWORD: ${OCPP_ADMIN_PASSWORD:?définissez OCPP_ADMIN_PASSWORD dans un fichier .env}
+      # Facultatif : broker MQTT. Laisser vide pour s'en passer.
+      # Avec le broker de Home Assistant, les entités y sont créées toutes seules.
+      MQTT_HOST: ${MQTT_HOST:-}
+      MQTT_PORT: ${MQTT_PORT:-1883}
+      MQTT_USERNAME: ${MQTT_USERNAME:-}
+      MQTT_PASSWORD: ${MQTT_PASSWORD:-}
+      MQTT_BASE_TOPIC: ${MQTT_BASE_TOPIC:-ocppserver}
+    ports:
+      # Interface : http://<hôte>:8000/admin ; bornes : ws://<hôte>:8000/ocpp/<id_borne>
+      - "8000:8000"
+    volumes:
+      - ./data:/data

@@ -1,0 +1,24 @@
+# Écarts connus au cahier des charges, à résorber à la prochaine version de chaque app.
+# Vérifiés par .github/scripts/conformity.py : retirer la ligne une fois corrigée.
+Brightspace-Agenda : HEALTHCHECK
+Brightspace-Agenda : fichier docker-compose.yml
+Brightspace-Agenda : fichier tests
+Brightspace-Agenda : image publiée
+Brightspace-Agenda : option admin_password
+Brightspace-Agenda : tests dans le workflow
+MCP-Gateway : HEALTHCHECK
+MCP-Gateway : option admin_password
+MCP-Gateway : port facultatif de la page
+NidoFete : option admin_password
+NidoFete : port Docker 8099 déjà pris
+NidoFete : port facultatif de la page
+NidoJob : option admin_password
+NidoJob : port Docker 8099 déjà pris
+NidoJob : port facultatif de la page
+NidoReplay : option admin_password
+NidoReplay : port Docker 8099 déjà pris
+NidoReplay : port facultatif de la page
+OCPP-Server : HEALTHCHECK
+OCPP-Server : fichier translations/en.yaml
+OCPP-Server : fichier translations/fr.yaml
+OCPP-Server : tests dans le workflow

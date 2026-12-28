@@ -1,0 +1,21 @@
+name: Cahier des charges
+
+# Contrôle automatique des règles de CAHIER_DES_CHARGES.md.
+
+on:
+  push:
+    branches: [dev]
+  pull_request:
+    branches: [dev, main]
+
+permissions:
+  contents: read
+
+jobs:
+  conformity:
+    name: Conformité
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: pip install pyyaml
+      - run: python3 .github/scripts/conformity.py

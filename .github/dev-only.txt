@@ -3,3 +3,4 @@
 # Publier un add-on sur main = retirer sa ligne ici, dans un commit dédié.
 NidoJob
 NidoReplay
+NidoFete

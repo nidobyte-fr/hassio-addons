@@ -1,0 +1,105 @@
+{
+  "version": "3",
+  "templates": [
+    {
+      "id": 1,
+      "type": 1,
+      "title": "OCPP Backoffice Server",
+      "name": "ocppserver",
+      "description": "Serveur OCPP 1.6 auto-hébergé (CSMS) : pilotage des bornes de recharge, coûts, programmation, MQTT.",
+      "note": "Interface : <code>http://hôte:8000/admin</code>, compte <code>admin</code>. Bornes : <code>ws://hôte:8000/ocpp/identifiant</code>.",
+      "categories": [
+        "Domotique"
+      ],
+      "platform": "linux",
+      "logo": "https://raw.githubusercontent.com/nidobyte-fr/hassio-addons/main/OCPP-Server/icon.png",
+      "image": "ghcr.io/nidobyte-fr/ocppserver:0.19.49",
+      "restart_policy": "unless-stopped",
+      "ports": [
+        "8000:8000/tcp"
+      ],
+      "volumes": [
+        {
+          "container": "/data"
+        }
+      ],
+      "env": [
+        {
+          "name": "OCPP_ADMIN_PASSWORD",
+          "label": "Mot de passe admin",
+          "description": "Obligatoire. admin et changeme sont refusés."
+        },
+        {
+          "name": "MQTT_HOST",
+          "label": "Broker MQTT (facultatif)",
+          "description": "Vide : MQTT désactivé."
+        },
+        {
+          "name": "MQTT_PORT",
+          "label": "Port MQTT",
+          "default": "1883"
+        },
+        {
+          "name": "MQTT_USERNAME",
+          "label": "Utilisateur MQTT"
+        },
+        {
+          "name": "MQTT_PASSWORD",
+          "label": "Mot de passe MQTT"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": 1,
+      "title": "MCP Gateway",
+      "name": "mcp-gateway",
+      "description": "Un seul endpoint MCP authentifié pour Claude, ChatGPT ou tout client MCP, devant plusieurs serveurs MCP.",
+      "note": "Page de gestion : <code>http://hôte:8099</code> (nom d'utilisateur libre). Endpoint MCP : <code>http://hôte:8780/mcp</code>.",
+      "categories": [
+        "IA"
+      ],
+      "platform": "linux",
+      "logo": "https://raw.githubusercontent.com/nidobyte-fr/hassio-addons/main/MCP-Gateway/icon.png",
+      "image": "ghcr.io/nidobyte-fr/mcp-gateway:0.17.0",
+      "restart_policy": "unless-stopped",
+      "ports": [
+        "8780:8780/tcp",
+        "8099:8099/tcp"
+      ],
+      "volumes": [
+        {
+          "container": "/data"
+        },
+        {
+          "container": "/config"
+        }
+      ],
+      "env": [
+        {
+          "name": "MCPGW_UI_PASSWORD",
+          "label": "Mot de passe de la page de gestion",
+          "description": "Obligatoire : sans lui, la page refuse tout accès."
+        },
+        {
+          "name": "MCPGW_MQTT_HOST",
+          "label": "Broker MQTT (facultatif)",
+          "description": "Pour publier les entités dans Home Assistant."
+        },
+        {
+          "name": "MCPGW_MQTT_PORT",
+          "label": "Port MQTT",
+          "default": "1883"
+        },
+        {
+          "name": "MCPGW_MQTT_USERNAME",
+          "label": "Utilisateur MQTT"
+        },
+        {
+          "name": "MCPGW_MQTT_PASSWORD",
+          "label": "Mot de passe MQTT"
+        }
+      ]
+    }
+  ]
+}

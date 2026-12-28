@@ -98,6 +98,29 @@ Toutes les entités d'une même borne sont regroupées sous un seul appareil "Bo
 | `mqtt_username` / `mqtt_password` | vide | Renseigner l'un ou l'autre désactive l'auto-détection et force ces identifiants |
 | `mqtt_base_topic` | `ocppserver` | Préfixe des topics d'état/commande (pas ceux de discovery, qui restent sous `homeassistant/`). À changer si conflit avec une autre intégration sur le même broker. |
 
+## Docker sans Home Assistant
+
+La même image fonctionne en Docker seul. Copiez `docker-compose.yml`, puis :
+
+```
+echo "OCPP_ADMIN_PASSWORD=un-mot-de-passe-long" > .env
+docker compose up -d
+```
+
+L'interface est sur `http://<hôte>:8000/admin`, avec le compte `admin`. Le mot de passe est réappliqué à chaque démarrage : il se change dans `.env`.
+
+| Variable | Par défaut | Description |
+|---|---|---|
+| `OCPP_ADMIN_PASSWORD` | aucun | Obligatoire. `admin` et `changeme` sont refusés |
+| `MQTT_HOST` | vide | Broker MQTT. Vide : MQTT désactivé |
+| `MQTT_PORT` | `1883` | Port du broker |
+| `MQTT_USERNAME` / `MQTT_PASSWORD` | vide | Identifiants du broker |
+| `MQTT_BASE_TOPIC` | `ocppserver` | Préfixe des topics d'état et de commande |
+
+Si `MQTT_HOST` désigne le broker utilisé par Home Assistant, les entités y apparaissent comme avec l'add-on. Les notifications par les services `notify` de Home Assistant et le bouton de redémarrage du serveur ne sont pas disponibles.
+
+Le port 8000 est en HTTP simple : pour un accès depuis Internet, placez-le derrière un proxy HTTPS. L'application figure aussi dans le catalogue Portainer du dépôt (dossier `portainer`).
+
 ## Limitations connues de cette version
 
 - **OCPP 1.6 uniquement.** Le 2.0.1 n'est pas encore implémenté.

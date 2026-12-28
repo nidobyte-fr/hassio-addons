@@ -1,3 +1,9 @@
+## 0.19.49
+
+- **Nouveau** : installation possible en Docker sans Home Assistant, avec la même image. Un `docker-compose.yml` est fourni et l'application figure dans le catalogue Portainer du dépôt (voir Documentation). Les réglages se font par variables d'environnement ; le mot de passe admin est obligatoire et les valeurs `admin` et `changeme` sont refusées ; MQTT n'est actif que si un broker est indiqué.
+- **Corrigé** : une erreur dans la configuration de démarrage arrête le serveur avec un message, au lieu d'être ignorée.
+- Aucun changement pour l'add-on Home Assistant.
+
 ## 0.19.48
 
 - **Nouveau** : diagnostic des gels du serveur. Le message « Serveur gelé pendant N s » donnait la durée d'un gel mais pas sa cause. Désormais, pendant le gel lui-même (au-delà de 4 s), un thread de surveillance écrit dans les logs serveur la pile d'appels de la boucle asyncio, c'est-à-dire la ligne exacte qui la bloque, puis une seconde pile si le gel dure encore 15 s. Toute requête SQLite de plus de 1 s est aussi signalée (« Requête SQLite lente »), avec sa durée, le thread qui l'a lancée (boucle asyncio ou thread de l'API) et le début de la requête ; une attente de verrou SQLite apparaît ainsi. Ces lignes figurent dans `logs-serveur.csv` du dump de diagnostic.

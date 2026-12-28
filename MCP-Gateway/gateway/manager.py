@@ -16,6 +16,8 @@ import contextlib
 import fcntl
 import hashlib
 import secrets
+import base64
+import hmac
 import json
 import os
 import re
@@ -51,6 +53,12 @@ UI_PORT = int(os.environ.get("MCPGW_UI_PORT", "8099"))
 # fetch tool led by a prompt) must not reach the page, its keys and secrets.
 INGRESS_PEERS = {"172.30.32.2"}
 UI_ALLOW_ALL = os.environ.get("MCPGW_UI_ALLOW_ALL") == "1"
+# The Supervisor always gives its add-ons this token. Without it (Docker
+# alone) there is no Ingress: the page asks for a password instead, and no
+# address is trusted, since another container could hold that of the proxy.
+ADDON = bool(os.environ.get("SUPERVISOR_TOKEN"))
+UI_PASSWORD = os.environ.get("MCPGW_UI_PASSWORD", "")
+LOGIN_WINDOW, LOGIN_MAX_FAILURES = 300, 10
 VERSION = os.environ.get("MCPGW_VERSION", "dev")
 MAX_BODY = 1024 * 1024
 RESTART_BACKOFF = [2, 5, 10, 30, 60]
@@ -553,6 +561,8 @@ def make_handler(servers_file: ServersFile, gateway: Gateway):
             "port": gc.GATEWAY_PORT,
         }
 
+    login_failures: list[float] = []
+
     class Handler(BaseHTTPRequestHandler):
         server_version = "MCPGateway"
         protocol_version = "HTTP/1.1"
@@ -561,14 +571,63 @@ def make_handler(servers_file: ServersFile, gateway: Gateway):
             pass
 
         def _allowed(self) -> bool:
-            return UI_ALLOW_ALL or self.client_address[0] in INGRESS_PEERS
+            """True when the request may go on; otherwise the refusal is sent."""
+            if UI_ALLOW_ALL or (ADDON and self.client_address[0] in INGRESS_PEERS):
+                return True
+            self.close_connection = True  # the body, if any, is left unread
+            if ADDON:
+                self._send(HTTPStatus.FORBIDDEN, b"Open this page from the Home Assistant sidebar.", "text/plain")
+                return False
+            if not UI_PASSWORD:
+                self._send(HTTPStatus.FORBIDDEN, b"Set MCPGW_UI_PASSWORD and restart to open this page.", "text/plain")
+                return False
+            now = time.monotonic()
+            login_failures[:] = [t for t in login_failures if now - t < LOGIN_WINDOW]
+            if len(login_failures) >= LOGIN_MAX_FAILURES:
+                self._send(HTTPStatus.TOO_MANY_REQUESTS, b"Too many wrong passwords, try again later.", "text/plain")
+                return False
+            header = self.headers.get("Authorization") or ""
+            if not self._password_ok(header):
+                if header:
+                    login_failures.append(now)
+                self._send(HTTPStatus.UNAUTHORIZED, b"Password required.", "text/plain",
+                           {"WWW-Authenticate": 'Basic realm="MCP Gateway", charset="UTF-8"'})
+                return False
+            if self.command != "GET" and not self._same_origin():
+                self._send(HTTPStatus.FORBIDDEN, b"Request from another site refused.", "text/plain")
+                return False
+            self.close_connection = False
+            return True
 
-        def _send(self, status: int, body: bytes, content_type: str) -> None:
+        def _password_ok(self, header: str) -> bool:
+            """HTTP Basic, any user name: only the password counts."""
+            scheme, _, value = header.partition(" ")
+            if scheme.lower() != "basic":
+                return False
+            try:
+                given = base64.b64decode(value.strip(), validate=True).partition(b":")[2]
+            except ValueError:
+                return False
+            return hmac.compare_digest(given, UI_PASSWORD.encode("utf-8"))
+
+        def _same_origin(self) -> bool:
+            """A browser adds the password to requests of other sites too."""
+            origin = self.headers.get("Origin")
+            if not origin:
+                return True
+            hosts = {self.headers.get("Host"), self.headers.get("X-Forwarded-Host")}
+            return urlparse(origin).netloc in hosts - {None, ""}
+
+        def _send(self, status: int, body: bytes, content_type: str, headers: dict[str, str] | None = None) -> None:
             self.send_response(status)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
+            if not ADDON:  # Ingress shows the page in a frame, nothing else should
+                self.send_header("X-Frame-Options", "DENY")
+            for key, value in (headers or {}).items():
+                self.send_header(key, value)
             self.end_headers()
             self.wfile.write(body)
 
@@ -589,7 +648,6 @@ def make_handler(servers_file: ServersFile, gateway: Gateway):
 
         def _route(self, method: str) -> None:
             if not self._allowed():
-                self._send(HTTPStatus.FORBIDDEN, b"Open this page from the Home Assistant sidebar.", "text/plain")
                 return
             path = urlparse(self.path).path
             # Ingress may keep a trailing prefix: only the last segments matter.
@@ -835,7 +893,9 @@ def main() -> int:
 
     signal.signal(signal.SIGTERM, shutdown)
     signal.signal(signal.SIGINT, shutdown)
-    log(f"web page ready on the Ingress port {UI_PORT}")
+    log(f"web page ready on the {'Ingress ' if ADDON else ''}port {UI_PORT}")
+    if not ADDON and not UI_PASSWORD and not UI_ALLOW_ALL:
+        log("MCPGW_UI_PASSWORD is not set: the web page refuses every request")
     server.serve_forever()
     publisher.stop()
     gateway.stop()
