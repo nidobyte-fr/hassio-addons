@@ -116,7 +116,7 @@ L'app est dans Home Assistant si `SUPERVISOR_TOKEN` existe.
 - Utilisable sur téléphone et dans le panneau latéral de Home Assistant.
 - Libellés clairs, états vides expliqués, erreurs qui disent quoi faire.
 - L'interface ne parle que de ce que l'app fait elle-même.
-- Fichiers servis par l'app, sans appel à un service externe pour l'affichage.
+- L'interface (scripts, styles, polices, icônes) est servie par l'app, sans appel à un service externe. Les images de contenu venant d'une source que l'app consulte peuvent être chargées par le navigateur, si la page reste utilisable sans elles.
 - Accessibilité de base : contrastes, clavier, libellés des champs.
 
 ## 11. Textes, code et qualité
