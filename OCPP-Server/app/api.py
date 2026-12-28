@@ -9,10 +9,13 @@ from typing import Optional
 from datetime import datetime
 from zoneinfo import ZoneInfo, available_timezones
 
-from fastapi import APIRouter, Depends, HTTPException, status, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status, Request, Response
 from fastapi.security import OAuth2PasswordRequestForm
 
 from . import login_limit
+from .csms_local import START_RETRY_SETTING_KEY
+from .notifications import PLUGGED_IDLE_SETTING_KEY
+from .queue_watch import AUTO_RESET_KEY
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from sqlalchemy import func
@@ -2277,9 +2280,27 @@ import enum as _enum
 
 # Ordre d'insertion respectant les clés étrangères (parents avant enfants).
 _EXPORT_ORDER = [
-    TariffPlan, TariffPeriod, Vehicle, Charger, ChargeCondition,
+    TariffPlan, TariffPeriod, Vehicle, Charger, VehicleCharger, ChargeCondition,
     Transaction, MeterValue, ConfigurationKey, ConnectorStatus,
 ]
+
+# Tables volontairement absentes de l'export. Une nouvelle table doit figurer
+# dans l'une des deux listes (vérifié par les tests).
+_NOT_EXPORTED = {
+    "users": "contient les mots de passe",
+    "user_permissions": "lié aux comptes",
+    "user_vehicles": "lié aux comptes",
+    "user_chargers": "lié aux comptes",
+    "notification_settings": "lié aux comptes",
+    "push_subscriptions": "lié aux appareils et à la clé de ce serveur",
+}
+
+# Réglages généraux exportés. Les autres lignes de app_settings sont propres à
+# ce serveur et ne doivent pas sortir : clé privée des notifications push,
+# heures de démarrage des bornes, marqueurs de migration.
+_EXPORTED_SETTINGS = (
+    DEBUG_MODE_KEY, DISPLAY_TZ_KEY, START_RETRY_SETTING_KEY, PLUGGED_IDLE_SETTING_KEY, AUTO_RESET_KEY,
+)
 
 
 def _serialize_row(obj) -> dict:
@@ -2302,14 +2323,16 @@ def _deserialize_value(col, raw):
 
 @router.get("/export")
 def export_data(db: Session = Depends(get_db), user=Depends(require_admin)):
-    """Exporte l'intégralité des données et de la configuration au format JSON
-    (un tableau de lignes par table). Réimportable via POST /import. Le mot de
-    passe admin (table users) n'est volontairement pas inclus."""
+    """Exporte les données et les réglages généraux au format JSON (un tableau
+    de lignes par table). Réimportable via POST /import. Ne contient ni les
+    comptes ni les notifications (voir _NOT_EXPORTED)."""
     from . import main as _main  # pour APP_VERSION, sans import circulaire au chargement
     payload = {"tables": {}}
     for model in _EXPORT_ORDER:
         rows = db.query(model).all()
         payload["tables"][model.__tablename__] = [_serialize_row(r) for r in rows]
+    settings = db.query(AppSetting).filter(AppSetting.key.in_(_EXPORTED_SETTINGS)).all()
+    payload["tables"][AppSetting.__tablename__] = [_serialize_row(r) for r in settings]
     payload["meta"] = {
         "version": getattr(_main, "APP_VERSION", None),
         "exported_at": _dt.datetime.utcnow().isoformat(),
@@ -2323,7 +2346,8 @@ class ImportBody(BaseModel):
 
 
 @router.post("/import")
-def import_data(body: ImportBody, db: Session = Depends(get_db), user=Depends(require_admin)):
+def import_data(body: ImportBody, background: BackgroundTasks,
+                db: Session = Depends(get_db), user=Depends(require_admin)):
     """Réimporte des données exportées. Deux modes :
 
     - replace : vide d'abord toutes les tables concernées, puis réinsère à
@@ -2331,8 +2355,9 @@ def import_data(body: ImportBody, db: Session = Depends(get_db), user=Depends(re
     - merge   : insère ou met à jour ligne par ligne (par clé primaire) sans
       rien supprimer de ce qui n'est pas dans le fichier.
 
-    La table des utilisateurs n'est jamais touchée (le mot de passe reste
-    celui en place). Opération transactionnelle : tout ou rien.
+    Les comptes et les notifications ne sont jamais touchés, ni les tables
+    absentes du fichier (export d'une version antérieure). Opération
+    transactionnelle : tout ou rien.
     """
     mode = (body.mode or "merge").lower()
     if mode not in ("replace", "merge"):
@@ -2355,6 +2380,13 @@ def import_data(body: ImportBody, db: Session = Depends(get_db), user=Depends(re
             pk_names = [c.name for c in model.__table__.primary_key.columns]
             for raw in rows:
                 data = {k: _deserialize_value(cols[k], v) for k, v in raw.items() if k in cols}
+                if mode == "merge" and model is VehicleCharger:
+                    # Un lien se reconnaît à son couple, pas à son numéro.
+                    data.pop("id", None)
+                    if db.query(model).filter_by(**data).first() is None:
+                        db.add(model(**data))
+                        db.flush()
+                    continue
                 obj = None
                 if mode == "merge" and len(pk_names) == 1:
                     pk = data.get(pk_names[0])
@@ -2367,10 +2399,30 @@ def import_data(body: ImportBody, db: Session = Depends(get_db), user=Depends(re
                         if k not in pk_names:
                             setattr(obj, k, v)
             db.flush()
+
+        for raw in tables.get(AppSetting.__tablename__) or []:
+            key, value = raw.get("key"), raw.get("value")
+            if key in _EXPORTED_SETTINGS and isinstance(value, str):
+                row = db.get(AppSetting, key)
+                if row is None:
+                    db.add(AppSetting(key=key, value=value))
+                else:
+                    row.value = value
+
+        # Liens restés vers un véhicule ou une borne que le remplacement a retiré.
+        db.flush()
+        db.query(VehicleCharger).filter(
+            VehicleCharger.vehicle_id.notin_(db.query(Vehicle.id))
+            | VehicleCharger.charger_id.notin_(db.query(Charger.id))
+        ).delete(synchronize_session=False)
         db.commit()
     except Exception as exc:
         db.rollback()
         raise HTTPException(status_code=400, detail=f"Import échoué : {exc}")
+
+    # Les bornes connectées reçoivent la liste à jour des véhicules autorisés.
+    for (charger_id,) in db.query(Charger.id).all():
+        background.add_task(sync_local_auth_list, charger_id)
 
     return {"status": "ok", "mode": mode}
 

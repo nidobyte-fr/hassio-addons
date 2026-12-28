@@ -3012,7 +3012,7 @@ async function openSettingsModal() {
   let dataSection = "";
   if (hasPerm("can_export_import")) {
     dataSection = settingsSection("data", "Données (sauvegarde)", `
-    <p class="small muted" style="margin:.1rem 0 .8rem">Exportez l'intégralité des données et de la configuration dans un fichier JSON, ou réimportez une sauvegarde. Le mot de passe administrateur n'est pas inclus dans l'export.</p>
+    <p class="small muted" style="margin:.1rem 0 .8rem">Exportez les bornes, véhicules, abonnements, charges et réglages généraux dans un fichier JSON, ou réimportez-le. Les comptes utilisateurs et les réglages de notification n'y sont pas : ils sont à refaire sur une nouvelle installation.</p>
     <div class="cluster">
       <button class="btn btn-sm" onclick="exportData()"><svg><use href="#i-download"/></svg>Exporter (JSON)</button>
       <button class="btn btn-sm" onclick="document.getElementById('import-file').click()"><svg><use href="#i-upload"/></svg>Importer…</button>

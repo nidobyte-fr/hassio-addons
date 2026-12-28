@@ -75,7 +75,9 @@ Le bouton « Envoyer une notification de test » vérifie les canaux configurés
 
 ## Sauvegarde et restauration
 
-Réglages → Données propose un export JSON complet (toutes les tables sauf les comptes utilisateurs) et un import en deux modes : **remplacer** (vide puis restaure à l'identique) ou **fusionner** (insère/met à jour sans rien supprimer). Une suppression totale de l'historique (irréversible) est aussi disponible en zone de danger, réservée admin.
+Réglages → Données propose un export JSON (bornes et leur configuration, véhicules et bornes autorisées, abonnements, programmations, charges, relevés et réglages généraux) et un import en deux modes : **remplacer** (vide puis restaure à l'identique) ou **fusionner** (insère/met à jour sans rien supprimer). Une suppression totale de l'historique (irréversible) est aussi disponible en zone de danger, réservée admin.
+
+Les comptes utilisateurs, leurs droits et leurs réglages de notification ne sont pas dans l'export : sur une nouvelle installation, ils sont à recréer. Pour une copie complète, utilisez la sauvegarde de Home Assistant ou copiez le dossier `data` en Docker, serveur arrêté. Les exports des versions précédentes restent importables.
 
 ## Intégration Home Assistant (MQTT)
 

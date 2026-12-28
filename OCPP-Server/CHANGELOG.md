@@ -1,3 +1,9 @@
+## 0.19.52
+
+- **Corrigé** : l'export des données contient aussi les bornes autorisées pour chaque véhicule et les réglages généraux (fuseau horaire, mode débug, relances de démarrage, alerte de véhicule branché, reset automatique), qui manquaient. Les anciens exports restent importables.
+- Après un import, les bornes connectées reçoivent la liste à jour des véhicules autorisés.
+- L'écran et la documentation précisent ce que l'export ne contient pas : comptes utilisateurs et réglages de notification.
+
 ## 0.19.51
 
 - L'add-on s'appelle désormais **OCPP Server** partout, comme dans son interface (auparavant « OCPP Backoffice Server » dans la boutique). Rien d'autre ne change : réglages, données, entités et adresse des bornes sont conservés.
