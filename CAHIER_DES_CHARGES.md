@@ -26,6 +26,8 @@ L'identifiant ne change jamais : Home Assistant y attache l'installation et ses 
 - `MAJEUR.MINEUR.CORRECTIF`. Une nouvelle app démarre en `0.1.0` ; `1.0.0` seulement après un usage réel.
 - La version de référence est celle du `config` de l'app. Un test échoue si une copie diffère (code, cache PWA, Compose, catalogue).
 - Le numéro monte quand la version est prête à publier. Une version publiée n'est jamais modifiée : on en publie une nouvelle.
+- Les changements sont regroupés : pas une version par demande. Le mainteneur décide quand publier ; d'ici là, ils s'accumulent sur la branche de travail, sans changer le numéro.
+- Une retouche ou une correction monte le `CORRECTIF`, une vraie nouveauté le `MINEUR`.
 - Chaque version a son entrée dans `CHANGELOG.md`, écrite pour l'utilisateur. Un changement incompatible est annoncé en premier, avec la marche à suivre.
 
 ## 4. Branches et publication
