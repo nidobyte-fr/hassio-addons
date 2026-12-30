@@ -90,7 +90,7 @@ L'app est dans Home Assistant si `SUPERVISOR_TOKEN` existe.
 | OCPP Server | 8000 | le même (bornes) |
 | NidoJob | 8101 | |
 | NidoReplay | 8102 | |
-| NidoFête | 8103 | 8098 (invités) |
+| NidoParty | 8103 | 8098 (invités) |
 | Prochaine app | 8104 | |
 
 ## 8. Secrets et sécurité
