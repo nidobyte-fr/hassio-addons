@@ -26,7 +26,7 @@ homework tracker.*
 | [**MCP Gateway**](MCP-Gateway/) | Un seul endpoint MCP authentifié pour Claude, ChatGPT ou tout client MCP, devant des serveurs MCP lancés dans l'add-on ou joints par le réseau. Page de gestion dans le panneau latéral, catalogue de serveurs prêts à l'emploi (Synology, Home Assistant, GitHub...). Basé sur [agentgateway](https://agentgateway.dev). | amd64, aarch64 |
 | [**OCPP Server**](OCPP-Server/) | Serveur OCPP 1.6 auto-hébergé (CSMS) : pilotage des bornes, suivi des coûts par véhicule et par tarif, programmation de charge, multi-utilisateurs, intégration Home Assistant via MQTT Discovery. | amd64, aarch64 |
 | [**MicroOcpp Simulator**](MicroOcppSimulator/) | Simule une borne OCPP 1.6 pour tester une supervision sans borne physique. | amd64, aarch64, armhf, armv7, i386 |
-| [**NidoJob**](NidoJob/) | Surveille les offres d'emploi des pages d'entreprises et des sites d'emploi (Indeed, HelloWork, LinkedIn) selon vos recherches. Expérimental. | amd64, aarch64 |
+| [**NidoJob**](NidoJob/) | Surveille les offres d'emploi des pages d'entreprises et des sites d'emploi (Indeed, HelloWork, LinkedIn) selon vos recherches. Bêta. | amd64, aarch64 |
 | [**NidoReplay**](NidoReplay/) | Suit vos programmes sur France TV et Arte, télécharge les nouveaux épisodes en replay et les range pour Plex, Emby ou Jellyfin. Expérimental. | amd64, aarch64 |
 | [**NidoParty**](NidoFete/) | Organise une fête : invités par foyer, invitations avec lien personnel, réponses, sondages, mails, SMS, budget et partage des frais. Expérimental. | amd64, aarch64 |
 | [**Brightspace Agenda**](Brightspace-Agenda/) | Suivi des devoirs, sessions live et ateliers pour les établissements sous Brightspace by D2L, avec panneau latéral. | amd64, aarch64 |
@@ -46,7 +46,7 @@ la même image :
 
 ## Branches et images
 
-- `main` : versions publiées.
+- `main` : versions publiées, stables ou bêta.
 - `dev` : versions en cours de test, installables en ajoutant le dépôt avec
   l'URL `https://github.com/nidobyte-fr/hassio-addons#dev`.
 

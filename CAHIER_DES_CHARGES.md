@@ -36,26 +36,29 @@ L'identifiant ne change jamais : Home Assistant y attache l'installation et ses 
 
 | | `dev` | `main` |
 |---|---|---|
-| Rôle | développement et tests | versions publiques et stables |
+| Rôle | développement et tests | versions publiques, stables ou bêta |
 | Accès | poussée après accord | pull request, jamais en avance sur `dev` |
 | Image GHCR | `<version>` | aucune nouvelle construction |
 | Docker Hub | rien | `<version>` et `latest` |
 
-- App expérimentale : `stage: experimental` et une ligne dans `.github/dev-only.txt`, qui bloque son arrivée sur `main`.
+- Une app passe par trois états :
+  - **Expérimentale** : seulement sur `dev`. `stage: experimental` et une ligne dans `.github/dev-only.txt`, qui bloque son arrivée sur `main`.
+  - **Bêta** : sur `main` après un usage réel et l'accord du mainteneur, qui retire sa ligne de `dev-only.txt`. Elle garde `stage: experimental`, seul libellé que Home Assistant propose, et la mention « Bêta » dans le README. L'image vient de GHCR.
+  - **Stable** : `stage: experimental` retiré, puis Portainer, Docker Hub et le site.
 - Les tests tournent dans le workflow et bloquent la publication.
 - Images `amd64` et `aarch64`, construites par GitHub Actions, jamais sur la machine de l'utilisateur.
 
 ## 5. Référencement
 
-| Catalogue | Expérimentale | Publiée |
-|---|---|---|
-| Boutique Home Assistant | sur `dev` | sur `main` |
-| README du dépôt | mention « Expérimental » | oui |
-| `docker-compose.yml` | oui | oui |
-| Portainer (`portainer/templates.json`) | non | oui |
-| Docker Hub et sa page (`dockerhub/<identifiant>.md`) | non | oui |
-| Paquet DSM | non | quand il existera |
-| Site nidobyte.fr | non | oui |
+| Catalogue | Expérimentale | Bêta | Stable |
+|---|---|---|---|
+| Boutique Home Assistant | sur `dev` | sur `main` | sur `main` |
+| README du dépôt | mention « Expérimental » | mention « Bêta » | oui |
+| `docker-compose.yml` | oui | oui | oui |
+| Portainer (`portainer/templates.json`) | non | non | oui |
+| Docker Hub et sa page (`dockerhub/<identifiant>.md`) | non | non | oui |
+| Paquet DSM | non | non | quand il existera |
+| Site nidobyte.fr | non | à décider, avec la mention « Bêta » | oui |
 
 Première publication sous GHCR : passer le paquet en **public**, sinon l'installation est refusée (erreur 401).
 
@@ -145,4 +148,5 @@ L'app est dans Home Assistant si `SUPERVISOR_TOKEN` existe.
 - [ ] En-tête conforme au §10
 - [ ] Workflow : tests, image de test démarrée, publication depuis `dev`
 - [ ] Paquet GHCR public, installation essayée
-- [ ] Passage sur `main` : accord du mainteneur, usage réel, ligne retirée de `dev-only.txt`, puis Portainer et Docker Hub
+- [ ] Passage en bêta sur `main` : accord du mainteneur, usage réel, ligne retirée de `dev-only.txt`, « Bêta » dans le README
+- [ ] Passage en stable : `stage: experimental` retiré, Portainer, Docker Hub et site
