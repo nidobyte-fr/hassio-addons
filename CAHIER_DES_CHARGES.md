@@ -112,7 +112,8 @@ L'app est dans Home Assistant si `SUPERVISOR_TOKEN` existe.
 
 ## 10. Interface
 
-- En-tête : nom de l'app, **version**, bouton **jour/nuit**, bouton de **langue** français/anglais, **lien GitHub**.
+- En-tête : nom de l'app, **version**, bouton **jour/nuit**, bouton de **langue** français/anglais, **lien GitHub**, bouton **(i) À propos**.
+- À propos : version, auteur (© Nidobyte), licence, code source, bibliothèques utilisées avec leur licence. Le copyright et la licence sont rappelés en bas de page.
 - Toute l'interface existe dans les deux langues, messages d'erreur compris.
 - Langue et thème de l'appareil par défaut ; le choix fait avec les boutons est mémorisé.
 - Utilisable sur téléphone et dans le panneau latéral de Home Assistant.
