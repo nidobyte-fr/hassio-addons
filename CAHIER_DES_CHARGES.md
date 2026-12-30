@@ -121,6 +121,7 @@ L'app est dans Home Assistant si `SUPERVISOR_TOKEN` existe.
 - L'interface ne parle que de ce que l'app fait elle-même.
 - L'interface (scripts, styles, polices, icônes) est servie par l'app, sans appel à un service externe. Les images de contenu venant d'une source que l'app consulte peuvent être chargées par le navigateur, si la page reste utilisable sans elles.
 - Favicon : l'icône de l'app, servie par l'app.
+- Installable sur un téléphone (PWA) quand la page est accessible directement : manifeste, icônes de 192 et 512 px dont une adaptable (`maskable`), couleur de la barre assortie au thème. Le manifeste et les icônes sont servis sans connexion.
 - Accessibilité de base : contrastes, clavier, libellés des champs.
 
 ## 11. Textes, code et qualité
