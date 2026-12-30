@@ -26,6 +26,8 @@ L'identifiant ne change jamais : Home Assistant y attache l'installation et ses 
 - `MAJEUR.MINEUR.CORRECTIF`. Une nouvelle app démarre en `0.1.0` ; `1.0.0` seulement après un usage réel.
 - La version de référence est celle du `config` de l'app. Un test échoue si une copie diffère (code, cache PWA, Compose, catalogue).
 - Le numéro monte quand la version est prête à publier. Une version publiée n'est jamais modifiée : on en publie une nouvelle.
+- Les changements sont regroupés : pas une version par demande. Le mainteneur décide quand publier ; d'ici là, ils s'accumulent sur la branche de travail, sans changer le numéro.
+- Une correction, une retouche ou un petit ajout monte le `CORRECTIF`. Le `MINEUR` est réservé aux ajouts importants, qui changent l'usage de l'app.
 - Chaque version a son entrée dans `CHANGELOG.md`, écrite pour l'utilisateur. Un changement incompatible est annoncé en premier, avec la marche à suivre.
 
 ## 4. Branches et publication
@@ -34,26 +36,29 @@ L'identifiant ne change jamais : Home Assistant y attache l'installation et ses 
 
 | | `dev` | `main` |
 |---|---|---|
-| Rôle | développement et tests | versions publiques et stables |
+| Rôle | développement et tests | versions publiques, stables ou bêta |
 | Accès | poussée après accord | pull request, jamais en avance sur `dev` |
 | Image GHCR | `<version>` | aucune nouvelle construction |
 | Docker Hub | rien | `<version>` et `latest` |
 
-- App expérimentale : `stage: experimental` et une ligne dans `.github/dev-only.txt`, qui bloque son arrivée sur `main`.
+- Une app passe par trois états :
+  - **Expérimentale** : seulement sur `dev`. `stage: experimental` et une ligne dans `.github/dev-only.txt`, qui bloque son arrivée sur `main`.
+  - **Bêta** : sur `main` après un usage réel et l'accord du mainteneur, qui retire sa ligne de `dev-only.txt`. Elle garde `stage: experimental`, seul libellé que Home Assistant propose, et la mention « Bêta » dans le README. L'image vient de GHCR.
+  - **Stable** : `stage: experimental` retiré, puis Portainer, Docker Hub et le site.
 - Les tests tournent dans le workflow et bloquent la publication.
 - Images `amd64` et `aarch64`, construites par GitHub Actions, jamais sur la machine de l'utilisateur.
 
 ## 5. Référencement
 
-| Catalogue | Expérimentale | Publiée |
-|---|---|---|
-| Boutique Home Assistant | sur `dev` | sur `main` |
-| README du dépôt | mention « Expérimental » | oui |
-| `docker-compose.yml` | oui | oui |
-| Portainer (`portainer/templates.json`) | non | oui |
-| Docker Hub et sa page (`dockerhub/<identifiant>.md`) | non | oui |
-| Paquet DSM | non | quand il existera |
-| Site nidobyte.fr | non | oui |
+| Catalogue | Expérimentale | Bêta | Stable |
+|---|---|---|---|
+| Boutique Home Assistant | sur `dev` | sur `main` | sur `main` |
+| README du dépôt | mention « Expérimental » | mention « Bêta » | oui |
+| `docker-compose.yml` | oui | oui | oui |
+| Portainer (`portainer/templates.json`) | non | non | oui |
+| Docker Hub et sa page (`dockerhub/<identifiant>.md`) | non | non | oui |
+| Paquet DSM | non | non | quand il existera |
+| Site nidobyte.fr | non | à décider, avec la mention « Bêta » | oui |
 
 Première publication sous GHCR : passer le paquet en **public**, sinon l'installation est refusée (erreur 401).
 
@@ -85,10 +90,10 @@ L'app est dans Home Assistant si `SUPERVISOR_TOKEN` existe.
 | App | Page (hôte) | Autre port |
 |---|---|---|
 | MCP Gateway | 8099 | 8780 (MCP) |
-| OCPP Backoffice Server | 8000 | le même (bornes) |
+| OCPP Server | 8000 | le même (bornes) |
 | NidoJob | 8101 | |
 | NidoReplay | 8102 | |
-| NidoFête | 8103 | 8098 (invités) |
+| NidoParty | 8103 | 8098 (invités) |
 | Prochaine app | 8104 | |
 
 ## 8. Secrets et sécurité
@@ -110,13 +115,18 @@ L'app est dans Home Assistant si `SUPERVISOR_TOKEN` existe.
 
 ## 10. Interface
 
-- En-tête : nom de l'app, **version**, bouton **jour/nuit**, bouton de **langue** français/anglais, **lien GitHub**.
+- En-tête : nom de l'app, **version**, bouton **jour/nuit**, bouton de **langue** français/anglais, **lien GitHub**, bouton **(i) À propos**.
+- À propos : version, auteur (© Nidobyte), licence, code source, bibliothèques utilisées avec leur licence. Le copyright et la licence sont rappelés en bas de page.
 - Toute l'interface existe dans les deux langues, messages d'erreur compris.
 - Langue et thème de l'appareil par défaut ; le choix fait avec les boutons est mémorisé.
 - Utilisable sur téléphone et dans le panneau latéral de Home Assistant.
+- Sur téléphone, les onglets sont fixés en bas de l'écran, en icônes, avec ou sans libellé court dessous. Sans libellé, le nom de l'onglet reste donné aux lecteurs d'écran. Ils restent en haut sur un écran large.
 - Libellés clairs, états vides expliqués, erreurs qui disent quoi faire.
 - L'interface ne parle que de ce que l'app fait elle-même.
-- Fichiers servis par l'app, sans appel à un service externe pour l'affichage.
+- L'interface (scripts, styles, polices, icônes) est servie par l'app, sans appel à un service externe. Les images de contenu venant d'une source que l'app consulte peuvent être chargées par le navigateur, si la page reste utilisable sans elles.
+- Favicon : l'icône de l'app, servie par l'app.
+- Installable sur un téléphone (PWA) quand la page est accessible directement : manifeste, icônes de 192 et 512 px dont une adaptable (`maskable`), couleur de la barre assortie au thème. Le manifeste et les icônes sont servis sans connexion.
+- Dans les pages de l'app, le type de champ suit la valeur attendue : champ numérique pour un nombre, liste déroulante, cases ou boutons pour un choix parmi des valeurs connues, champ de date ou d'heure pour une date ou une heure, texte libre seulement quand la réponse est ouverte. Sur téléphone, le clavier adapté s'ouvre. Un nombre indique son unité et, si possible, ses limites, que le serveur vérifie aussi. Même principe pour les options de l'add-on.
 - Accessibilité de base : contrastes, clavier, libellés des champs.
 
 ## 11. Textes, code et qualité
@@ -138,4 +148,5 @@ L'app est dans Home Assistant si `SUPERVISOR_TOKEN` existe.
 - [ ] En-tête conforme au §10
 - [ ] Workflow : tests, image de test démarrée, publication depuis `dev`
 - [ ] Paquet GHCR public, installation essayée
-- [ ] Passage sur `main` : accord du mainteneur, usage réel, ligne retirée de `dev-only.txt`, puis Portainer et Docker Hub
+- [ ] Passage en bêta sur `main` : accord du mainteneur, usage réel, ligne retirée de `dev-only.txt`, « Bêta » dans le README
+- [ ] Passage en stable : `stage: experimental` retiré, Portainer, Docker Hub et site

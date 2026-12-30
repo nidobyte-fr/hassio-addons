@@ -80,8 +80,10 @@ def check(root: Path) -> set[str]:
         workflow = root / ".github/workflows" / f"{app.name.lower()}-build.yml"
         if not workflow.exists() or "pytest" not in workflow.read_text(encoding="utf-8"):
             gap("tests dans le workflow")
-        if experimental != (app.name in dev_only):
+        if app.name in dev_only and not experimental:
             gap("stage experimental et dev-only.txt d'accord")
+        if experimental and app.name not in dev_only and not re.search(rf"\({app.name}/\).*Bêta", (root / "README.md").read_text(encoding="utf-8")):
+            gap("mention « Bêta » dans le README du dépôt")
         if experimental and (image in images or (root / "dockerhub" / f"{image}.md").exists()):
             gap("app expérimentale absente de Portainer et Docker Hub")
         if not experimental and image and images.get(image) != version:
