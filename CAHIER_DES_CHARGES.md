@@ -120,6 +120,7 @@ L'app est dans Home Assistant si `SUPERVISOR_TOKEN` existe.
 - Libellés clairs, états vides expliqués, erreurs qui disent quoi faire.
 - L'interface ne parle que de ce que l'app fait elle-même.
 - L'interface (scripts, styles, polices, icônes) est servie par l'app, sans appel à un service externe. Les images de contenu venant d'une source que l'app consulte peuvent être chargées par le navigateur, si la page reste utilisable sans elles.
+- Favicon : l'icône de l'app, servie par l'app.
 - Accessibilité de base : contrastes, clavier, libellés des champs.
 
 ## 11. Textes, code et qualité
