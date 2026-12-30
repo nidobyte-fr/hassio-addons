@@ -123,6 +123,7 @@ L'app est dans Home Assistant si `SUPERVISOR_TOKEN` existe.
 - L'interface (scripts, styles, polices, icônes) est servie par l'app, sans appel à un service externe. Les images de contenu venant d'une source que l'app consulte peuvent être chargées par le navigateur, si la page reste utilisable sans elles.
 - Favicon : l'icône de l'app, servie par l'app.
 - Installable sur un téléphone (PWA) quand la page est accessible directement : manifeste, icônes de 192 et 512 px dont une adaptable (`maskable`), couleur de la barre assortie au thème. Le manifeste et les icônes sont servis sans connexion.
+- Dans les pages de l'app, le type de champ suit la valeur attendue : champ numérique pour un nombre, liste déroulante, cases ou boutons pour un choix parmi des valeurs connues, champ de date ou d'heure pour une date ou une heure, texte libre seulement quand la réponse est ouverte. Sur téléphone, le clavier adapté s'ouvre. Un nombre indique son unité et, si possible, ses limites, que le serveur vérifie aussi. Même principe pour les options de l'add-on.
 - Accessibilité de base : contrastes, clavier, libellés des champs.
 
 ## 11. Textes, code et qualité
