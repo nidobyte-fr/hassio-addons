@@ -117,6 +117,7 @@ L'app est dans Home Assistant si `SUPERVISOR_TOKEN` existe.
 - Toute l'interface existe dans les deux langues, messages d'erreur compris.
 - Langue et thème de l'appareil par défaut ; le choix fait avec les boutons est mémorisé.
 - Utilisable sur téléphone et dans le panneau latéral de Home Assistant.
+- Sur téléphone, les onglets sont fixés en bas de l'écran, en icônes avec un libellé court dessous. Ils restent en haut sur un écran large.
 - Libellés clairs, états vides expliqués, erreurs qui disent quoi faire.
 - L'interface ne parle que de ce que l'app fait elle-même.
 - L'interface (scripts, styles, polices, icônes) est servie par l'app, sans appel à un service externe. Les images de contenu venant d'une source que l'app consulte peuvent être chargées par le navigateur, si la page reste utilisable sans elles.
