@@ -54,6 +54,10 @@ MCP Gateway, OCPP Backoffice Server, NidoJob et NidoReplay utilisent des images
 multi-arch précompilées, publiées sur GHCR (`ghcr.io/nidobyte-fr/...`) par GitHub Actions :
 Home Assistant télécharge l'image au lieu de la construire.
 
+## Contribuer
+
+Les règles communes à toutes les apps sont dans le [cahier des charges](https://github.com/nidobyte-fr/.github/blob/main/CAHIER_DES_CHARGES.md).
+
 ## Licence
 
 [MIT](LICENSE)

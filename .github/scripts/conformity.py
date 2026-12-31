@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Vérifie ce qui peut l'être du cahier des charges (CAHIER_DES_CHARGES.md).
+"""Vérifie ce qui peut l'être du cahier des charges (https://github.com/nidobyte-fr/.github/blob/main/CAHIER_DES_CHARGES.md).
 
 Les écarts connus sont dans .github/ecarts.txt : ils ne bloquent pas. Un nouvel
 écart échoue ; un écart corrigé mais encore listé échoue aussi, pour que la
@@ -14,6 +14,8 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 THIRD_PARTY = {"MicroOcppSimulator"}
+# Fiche d'une app qui a son propre dépôt : ni code ni construction ici.
+CARD_FILES = ("README.md", "DOCS.md", "CHANGELOG.md", "icon.png", "logo.png", "translations/fr.yaml", "translations/en.yaml")
 FILES = ("Dockerfile", "run.sh", "docker-compose.yml", "README.md", "DOCS.md", "CHANGELOG.md",
          "icon.png", "logo.png", "translations/fr.yaml", "translations/en.yaml", "tests")
 
@@ -57,7 +59,8 @@ def check(root: Path) -> set[str]:
         def gap(rule: str) -> None:
             found.add(f"{app.name} : {rule}")
 
-        for name in FILES:
+        card = bool(image) and not (app / "Dockerfile").exists()
+        for name in CARD_FILES if card else FILES:
             if not (app / name).exists():
                 gap(f"fichier {name}")
         marks = [str(config["name"]).endswith("(dev)"), str(config.get("panel_title", "(dev)" if dev_catalog else "")).endswith("(dev)"),
@@ -74,7 +77,7 @@ def check(root: Path) -> set[str]:
             first = re.search(r"^## v?(\S+)", (app / "CHANGELOG.md").read_text(encoding="utf-8"), re.M)
             if not first or first.group(1) != version:
                 gap("version en tête du CHANGELOG")
-        if "HEALTHCHECK" not in (app / "Dockerfile").read_text(encoding="utf-8"):
+        if not card and "HEALTHCHECK" not in (app / "Dockerfile").read_text(encoding="utf-8"):
             gap("HEALTHCHECK")
         if not config.get("ingress"):
             gap("ingress")
@@ -83,7 +86,10 @@ def check(root: Path) -> set[str]:
         if "admin_password" not in (config.get("schema") or {}):
             gap("option admin_password")
         workflow = root / ".github/workflows" / f"{app.name.lower()}-build.yml"
-        if not workflow.exists() or "pytest" not in workflow.read_text(encoding="utf-8"):
+        if card:
+            if workflow.exists():
+                gap("construction faite dans le dépôt de l'app")
+        elif not workflow.exists() or "pytest" not in workflow.read_text(encoding="utf-8"):
             gap("tests dans le workflow")
         if app.name in dev_only and not experimental:
             gap("stage experimental et dev-only.txt d'accord")
@@ -107,7 +113,7 @@ def main() -> int:
     # Une app réservée à dev est absente de main : ses écarts n'y comptent pas.
     known = {item for item in lines(ROOT / ".github/ecarts.txt") if (ROOT / item.split(" : ")[0]).is_dir()}
     for item in sorted(found - known):
-        print(f"::error::{item} (voir CAHIER_DES_CHARGES.md)")
+        print(f"::error::{item} (voir le cahier des charges)")
     for item in sorted(known - found):
         print(f"::error file=.github/ecarts.txt::{item} : corrigé, retirer la ligne.")
     print(f"{len(found & known)} écart(s) connu(s), {len(found - known)} nouveau(x).")

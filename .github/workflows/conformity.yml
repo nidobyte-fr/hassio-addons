@@ -1,6 +1,7 @@
 name: Cahier des charges
 
-# Contrôle automatique des règles de CAHIER_DES_CHARGES.md.
+# Contrôle automatique des règles du cahier des charges
+# (https://github.com/nidobyte-fr/.github).
 
 on:
   push:
@@ -19,3 +20,12 @@ jobs:
       - uses: actions/checkout@v7
       - run: pip install pyyaml
       - run: python3 .github/scripts/conformity.py
+      # Une fiche n'annonce jamais une version dont l'image n'est pas encore publiée.
+      - name: Images des apps qui ont leur propre dépôt
+        run: |
+          for config in */config.yaml; do
+            app=$(dirname "$config"); image=$(yq -r '.image // ""' "$config")
+            if [ -z "$image" ] || [ -f "$app/Dockerfile" ]; then continue; fi
+            docker buildx imagetools inspect "$image:$(yq -r .version "$config")" >/dev/null || { echo "::error::$app : image de cette version introuvable"; exit 1; }
+            echo "$app : image publiée"
+          done
