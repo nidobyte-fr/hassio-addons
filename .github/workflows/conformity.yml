@@ -1,6 +1,7 @@
 name: Cahier des charges
 
-# Contrôle automatique des règles de CAHIER_DES_CHARGES.md.
+# Contrôle automatique des règles du cahier des charges
+# (https://github.com/nidobyte-fr/.github).
 
 on:
   push:

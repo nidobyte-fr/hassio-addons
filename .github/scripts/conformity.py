@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Vérifie ce qui peut l'être du cahier des charges (CAHIER_DES_CHARGES.md).
+"""Vérifie ce qui peut l'être du cahier des charges (https://github.com/nidobyte-fr/.github/blob/main/CAHIER_DES_CHARGES.md).
 
 Les écarts connus sont dans .github/ecarts.txt : ils ne bloquent pas. Un nouvel
 écart échoue ; un écart corrigé mais encore listé échoue aussi, pour que la
@@ -113,7 +113,7 @@ def main() -> int:
     # Une app réservée à dev est absente de main : ses écarts n'y comptent pas.
     known = {item for item in lines(ROOT / ".github/ecarts.txt") if (ROOT / item.split(" : ")[0]).is_dir()}
     for item in sorted(found - known):
-        print(f"::error::{item} (voir CAHIER_DES_CHARGES.md)")
+        print(f"::error::{item} (voir le cahier des charges)")
     for item in sorted(known - found):
         print(f"::error file=.github/ecarts.txt::{item} : corrigé, retirer la ligne.")
     print(f"{len(found & known)} écart(s) connu(s), {len(found - known)} nouveau(x).")
