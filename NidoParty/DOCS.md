@@ -1,7 +1,7 @@
 # NidoParty
 
 Le mode d'emploi complet est dans la
-[documentation de NidoParty](https://github.com/nidobyte-fr/nidoparty/blob/dev/DOCS.md). Cette page
+[documentation de NidoParty](https://github.com/nidobyte-fr/nidoparty/blob/main/DOCS.md). Cette page
 décrit ce qui est propre à l'add-on.
 
 ## Démarrer
@@ -27,4 +27,4 @@ et de SMS : protégez-les.
 
 L'ancien add-on `nidofete`, et les catalogues « Nidobyte » et « Nidobyte (dev) », sont pour Home Assistant des
 add-ons différents. Pour passer de l'un à l'autre, suivez
-[Venir de l'ancien add-on](https://github.com/nidobyte-fr/nidoparty/blob/dev/DOCS.md#venir-de-lancien-add-on).
+[Venir de l'ancien add-on](https://github.com/nidobyte-fr/nidoparty/blob/main/DOCS.md#venir-de-lancien-add-on).
