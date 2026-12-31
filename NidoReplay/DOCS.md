@@ -1,7 +1,7 @@
 # NidoReplay
 
 Le mode d'emploi complet est dans la
-[documentation de NidoReplay](https://github.com/nidobyte-fr/nidoreplay/blob/dev/DOCS.md). Cette page
+[documentation de NidoReplay](https://github.com/nidobyte-fr/nidoreplay/blob/main/DOCS.md). Cette page
 décrit ce qui est propre à l'add-on.
 
 ## Démarrer
