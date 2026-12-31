@@ -12,9 +12,6 @@ MCP-Gateway : port facultatif de la page
 NidoFete : option admin_password
 NidoFete : port Docker 8099 déjà pris
 NidoFete : port facultatif de la page
-NidoReplay : option admin_password
-NidoReplay : port Docker 8099 déjà pris
-NidoReplay : port facultatif de la page
 OCPP-Server : HEALTHCHECK
 OCPP-Server : fichier translations/en.yaml
 OCPP-Server : fichier translations/fr.yaml
