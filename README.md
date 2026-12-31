@@ -46,7 +46,8 @@ la même image :
 
 - `main` : versions publiées, stables ou bêta.
 - `dev` : versions en cours de test, installables en ajoutant le dépôt avec
-  l'URL `https://github.com/nidobyte-fr/hassio-addons#dev`.
+  l'URL `https://github.com/nidobyte-fr/hassio-addons#dev`. Il s'affiche sous le
+  nom « Nidobyte (dev) » dans la boutique.
 
 MCP Gateway, OCPP Backoffice Server et NidoJob utilisent des images multi-arch
 précompilées, publiées sur GHCR (`ghcr.io/nidobyte-fr/...`) par GitHub Actions :
