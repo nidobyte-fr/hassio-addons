@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.4.2
+
+- NidoReplay a son propre dépôt : https://github.com/nidobyte-fr/nidoreplay. L'add-on Home Assistant garde
+  ses réglages et ses données.
+- Installation sans conteneur, sur votre propre serveur : `python start.py`.
+- Docker : `docker-compose.yml` utilise l'image publiée, sans la construire sur votre machine.
+
+## 0.4.1
+
+- Passages à la télé : soyez averti dès qu'un nouvel épisode est programmé, dans un seul message par
+  programme.
+- Rappel télé au choix : la veille, le matin même, ou de 5 minutes à 3 heures avant.
+- Téléchargements annoncés en un seul message par série : « 3 nouveaux épisodes téléchargés ».
+- Chaque abonnement choisit ses alertes : épisode programmé, rappel télé (avec son propre moment), nouveau
+  replay, épisodes téléchargés.
+- Dates en clair dans les messages : « demain à 20:45 », « jeudi 7 janvier à 20:45 ».
+- MQTT : nouveau type `programme` pour un passage qui apparaît dans le guide.
+
+## 0.4.0
+
+- Suivre un programme sans le télécharger : soyez averti d'une nouvelle sortie en ligne, avant un passage
+  à la télé, ou des deux. Le téléchargement devient une case à cocher de l'abonnement.
+- Suivre une émission de n'importe quelle chaîne de la TNT depuis le programme TV.
+- Le prochain passage à la télé s'affiche sur chaque abonnement, et une étoile marque les programmes
+  suivis dans la grille.
+- Notifications, à activer dans les réglages : sur le téléphone ou l'ordinateur (push), par les services
+  `notify` de Home Assistant, ou par MQTT. Un tableau choisit ce que chaque destination reçoit.
+- MQTT : un événement pour vos automatisations, et deux capteurs (dernier épisode téléchargé et prochaine
+  diffusion), créés tout seuls dans Home Assistant.
+- L'add-on demande maintenant l'accès à l'API de Home Assistant et au broker MQTT, pour ces envois seulement.
+
 ## 0.3.5
 
 - Une vidéo déplacée ou renommée dans le dossier de sa série est retrouvée, au lieu d'être annoncée supprimée.
