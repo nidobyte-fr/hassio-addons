@@ -2,3 +2,4 @@
 # passage sur main qui les contient (dossier, workflow ou lien dans le README).
 # Publier un add-on sur main = retirer sa ligne ici, dans un commit dédié.
 NidoReplay
+NidoParty
