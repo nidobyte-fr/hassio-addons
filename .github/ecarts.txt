@@ -14,5 +14,4 @@ OCPP-Server : fichier translations/en.yaml
 OCPP-Server : fichier translations/fr.yaml
 Brightspace-Agenda : repère de la branche dev
 MCP-Gateway : repère de la branche dev
-NidoFete : repère de la branche dev
 OCPP-Server : repère de la branche dev
