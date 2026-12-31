@@ -30,6 +30,14 @@ if ! grep -q '"name": "Nidobyte",' repository.json; then
     failed=1
 fi
 
+# Les repères « (dev) » et NIDOBYTE_BRANCH restent sur dev.
+for file in */config.yaml */config.json */docker-compose.yml; do
+    if [ -e "$file" ] && grep -Eq 'NIDOBYTE_BRANCH|\(dev\)' "$file"; then
+        echo "::error file=$file::$file porte le repère de la branche dev."
+        failed=1
+    fi
+done
+
 if [ "$failed" = 0 ]; then
     echo "Aucun add-on réservé à dev."
 fi

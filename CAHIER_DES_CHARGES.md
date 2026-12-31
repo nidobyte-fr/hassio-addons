@@ -46,6 +46,10 @@ L'identifiant ne change jamais : Home Assistant y attache l'installation et ses 
   - **Expérimentale** : seulement sur `dev`. `stage: experimental` et une ligne dans `.github/dev-only.txt`, qui bloque son arrivée sur `main`.
   - **Bêta** : sur `main` après un usage réel et l'accord du mainteneur, qui retire sa ligne de `dev-only.txt`. Elle garde `stage: experimental`, seul libellé que Home Assistant propose, et la mention « Bêta » dans le README. L'image vient de GHCR.
   - **Stable** : `stage: experimental` retiré, puis Portainer, Docker Hub et le site.
+- Sur `dev`, chaque app se reconnaît :
+  - dans `config.yaml`, `name` et `panel_title` finissent par « (dev) », et `environment` contient `NIDOBYTE_BRANCH: "dev"` ;
+  - dans sa page, un repère « DEV » près du nom et dans À propos, affiché si `NIDOBYTE_BRANCH` vaut `dev`. L'image est la même sur les deux branches.
+  - Ces repères sont retirés dans la pull request vers `main` ; le garde-fou les refuse.
 - Les tests tournent dans le workflow et bloquent la publication.
 - Images `amd64` et `aarch64`, construites par GitHub Actions, jamais sur la machine de l'utilisateur.
 
