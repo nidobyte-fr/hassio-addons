@@ -1,6 +1,6 @@
 # Cahier des charges Nidobyte
 
-Règles communes à toutes les apps de ce dépôt, nouvelles ou existantes. Une app existante s'aligne à sa prochaine version ; les écarts connus sont dans [.github/ecarts.txt](.github/ecarts.txt). Tout autre écart est justifié dans la documentation de l'app.
+Règles communes à toutes les apps Nidobyte, nouvelles ou existantes, chacune dans son dépôt. Toutes sont faites pour être hébergées par leur utilisateur. Une app existante s'aligne à sa prochaine version ; les écarts connus sont dans [.github/ecarts.txt](.github/ecarts.txt). Tout autre écart est justifié dans la documentation de l'app. [nidoreplay](https://github.com/nidobyte-fr/nidoreplay) sert de modèle.
 
 Les serveurs MCP suivent les règles de [mcp-bundles](https://github.com/nidobyte-fr/mcp-bundles/blob/main/GUIDELINES.md). MicroOcpp Simulator, projet tiers repris tel quel, n'est concerné que par les §1, 4 et 9.
 
@@ -10,21 +10,37 @@ Les serveurs MCP suivent les règles de [mcp-bundles](https://github.com/nidobyt
 |---|---|---|
 | Nom affiché | choisi au cas par cas, validé par le mainteneur | NidoReplay |
 | Identifiant | minuscules, sans accent ni espace, **définitif** | `nidoreplay` |
-| Dossier | nom sans accent | `NidoReplay/` |
+| Dépôt de l'app | identifiant | `nidobyte-fr/nidoreplay` |
+| Dossier de la fiche | nom sans accent | `NidoReplay/` |
 | Image | identifiant | `ghcr.io/nidobyte-fr/nidoreplay` |
 | Variables | identifiant en majuscules + `_` | `NIDOREPLAY_PASSWORD` |
-| Workflow | `<dossier en minuscules>-build.yml` | `nidoreplay-build.yml` |
+| Étiquette de version | `v<version>` | `v0.4.2` |
 
 L'identifiant ne change jamais : Home Assistant y attache l'installation et ses données. Les apps antérieures à ces règles gardent leurs noms.
 
-## 2. Fichiers obligatoires
+## 2. Dépôts
 
-`config.yaml`, `Dockerfile`, `run.sh`, `docker-compose.yml`, `README.md`, `DOCS.md`, `CHANGELOG.md`, `icon.png`, `logo.png`, `translations/fr.yaml` et `en.yaml`, `tests/`.
+L'app d'abord, les emballages autour. La dépendance va dans un seul sens : l'app ne dépend d'aucun de ses emballages.
+
+| Dépôt | Contenu | Construit à partir de |
+|---|---|---|
+| Un dépôt par app | code, tests, documentation, image Docker, versions | rien d'autre |
+| `hassio-addons`, le seul catalogue d'add-ons | une fiche par app, sans code | l'image publiée |
+| Un dépôt HACS par intégration ou carte (§6) | intégration ou carte seule | l'API ou les données MQTT de l'app |
+
+- Un emballage désigne toujours une version exacte de l'app, jamais une branche.
+- Un emballage ne modifie jamais le code de l'app. Ce dont il a besoin est prévu dans l'app, et reste inactif ailleurs.
+- Une app encore dans `hassio-addons` rejoint son dépôt, avec son historique, à l'une de ses prochaines versions.
+
+Fichiers obligatoires :
+
+- **Dépôt de l'app** : `README.md`, `DOCS.md`, `CHANGELOG.md`, `LICENSE`, `.env.example`, `Dockerfile`, `run.sh`, `docker-compose.yml`, `tests/`, les workflows d'essai et de publication, et `start.py` pour une app Python.
+- **Fiche** : `config.yaml`, `README.md`, `DOCS.md`, `CHANGELOG.md`, `icon.png`, `logo.png`, `translations/fr.yaml` et `en.yaml`. Sa documentation décrit ce qui est propre à l'add-on et renvoie à celle de l'app ; son changelog est une copie.
 
 ## 3. Versions
 
 - `MAJEUR.MINEUR.CORRECTIF`. Une nouvelle app démarre en `0.1.0` ; `1.0.0` seulement après un usage réel.
-- La version de référence est celle du `config` de l'app. Un test échoue si une copie diffère (code, cache PWA, Compose, catalogue).
+- La version de référence est celle du code de l'app. Un test échoue si une copie du même dépôt diffère (changelog, cache PWA, Compose). La fiche reprend une version déjà publiée.
 - Le numéro monte quand la version est prête à publier. Une version publiée n'est jamais modifiée : on en publie une nouvelle.
 - Les changements sont regroupés : pas une version par demande. Le mainteneur décide quand publier ; d'ici là, ils s'accumulent sur la branche de travail, sans changer le numéro.
 - Une correction, une retouche ou un petit ajout monte le `CORRECTIF`. Le `MINEUR` est réservé aux ajouts importants, qui changent l'usage de l'app.
@@ -32,12 +48,15 @@ L'identifiant ne change jamais : Home Assistant y attache l'installation et ses 
 
 ## 4. Branches et publication
 
-`main` rend public une version stable ; `dev` sert au développement et aux tests.
+`main` rend public une version stable ; `dev` sert au développement et aux tests. Tous les dépôts ont ces deux branches.
+
+Dans le dépôt de l'app, un nouveau numéro de version sur `dev` déclenche la publication, après tous les essais : image sur GHCR, étiquette et version GitHub en préversion. La fiche n'est mise à jour qu'ensuite ; un contrôle refuse une fiche dont l'image n'existe pas.
 
 | | `dev` | `main` |
 |---|---|---|
 | Rôle | développement et tests | versions publiques, stables ou bêta |
 | Accès | poussée après accord | pull request, jamais en avance sur `dev` |
+| Version GitHub | préversion | la même, sans la mention « préversion » |
 | Nom du catalogue (`repository.json`) | « Nidobyte (dev) » | « Nidobyte », vérifié par le garde-fou |
 | Image GHCR | `<version>` | aucune nouvelle construction |
 | Docker Hub | rien | `<version>` et `latest` |
@@ -47,11 +66,11 @@ L'identifiant ne change jamais : Home Assistant y attache l'installation et ses 
   - **Bêta** : sur `main` après un usage réel et l'accord du mainteneur, qui retire sa ligne de `dev-only.txt`. Elle garde `stage: experimental`, seul libellé que Home Assistant propose, et la mention « Bêta » dans le README. L'image vient de GHCR.
   - **Stable** : `stage: experimental` retiré, puis Portainer, Docker Hub et le site.
 - Sur `dev`, chaque app se reconnaît :
-  - dans `config.yaml`, `name` et `panel_title` finissent par « (dev) », et `environment` contient `NIDOBYTE_BRANCH: "dev"` ;
+  - dans la fiche, `name` et `panel_title` finissent par « (dev) », et `environment` contient `NIDOBYTE_BRANCH: "dev"` ;
   - dans sa page, un repère « DEV » près du nom et dans À propos, affiché si `NIDOBYTE_BRANCH` vaut `dev`. L'image est la même sur les deux branches.
   - Ces repères sont retirés dans la pull request vers `main` ; le garde-fou les refuse.
 - Les tests tournent dans le workflow et bloquent la publication.
-- Images `amd64` et `aarch64`, construites par GitHub Actions, jamais sur la machine de l'utilisateur.
+- Images `amd64` et `aarch64`, construites par GitHub Actions, jamais sur la machine de l'utilisateur, réunies dans un seul paquet GHCR.
 
 ## 5. Référencement
 
@@ -59,38 +78,56 @@ L'identifiant ne change jamais : Home Assistant y attache l'installation et ses 
 |---|---|---|---|
 | Boutique Home Assistant | sur `dev` | sur `main` | sur `main` |
 | README du dépôt | mention « Expérimental » | mention « Bêta » | oui |
+| Dépôt de l'app et ses versions GitHub | oui | oui | oui |
 | `docker-compose.yml` | oui | oui | oui |
 | Portainer (`portainer/templates.json`) | non | non | oui |
 | Docker Hub et sa page (`dockerhub/<identifiant>.md`) | non | non | oui |
 | Paquet DSM | non | non | quand il existera |
 | Site nidobyte.fr | non | à décider, avec la mention « Bêta » | oui |
 
-Première publication sous GHCR : passer le paquet en **public**, sinon l'installation est refusée (erreur 401).
+Première publication sous GHCR : passer le paquet en **public**, sinon l'installation est refusée (erreur 401). Quand une app change de dépôt, donner au nouveau l'accès en écriture à son paquet (**Package settings > Manage Actions access**).
 
-## 6. Home Assistant ou Docker : une seule image
+## 6. Trois installations, un seul code
 
-L'app est dans Home Assistant si `SUPERVISOR_TOKEN` existe.
+Chaque app s'installe de trois façons, avec les mêmes fonctions et les mêmes données.
 
-| | Home Assistant | Docker seul |
-|---|---|---|
-| Page web | ingress, ou port avec le mot de passe choisi dans les options | port mappé et mot de passe obligatoire |
-| Réglages | options de l'add-on | variables d'environnement |
-| MQTT | broker du Supervisor | broker à indiquer, sinon désactivé |
-| Fonctions propres à Home Assistant | disponibles | masquées dans l'interface |
+| | Add-on Home Assistant | Docker | Serveur de l'utilisateur |
+|---|---|---|---|
+| Livré comme | fiche de `hassio-addons` | image et `docker-compose.yml` | version GitHub du dépôt, telle quelle |
+| Installation | boutique | `docker compose up -d` | par l'administrateur, sur son infrastructure |
+| Réglages | options de l'add-on | variables d'environnement | les mêmes variables, ou un fichier `.env` |
+| Données | `/data` | volume sur `/data` | dossier au choix, `data` par défaut |
+| Page web | ingress, ou port avec mot de passe | port mappé, mot de passe obligatoire | port local, mot de passe obligatoire |
+| MQTT | broker du Supervisor | broker à indiquer, sinon désactivé | broker à indiquer, sinon désactivé |
+| Fonctions propres à Home Assistant | disponibles | masquées dans l'interface | masquées dans l'interface |
+
+L'add-on et Docker utilisent la même image. L'app est dans Home Assistant si `SUPERVISOR_TOKEN` existe.
 
 - Dans Home Assistant, une requête d'ingress (venant de `172.30.32.2`) ne demande pas de mot de passe : l'utilisateur est déjà identifié. Toute autre adresse passe par le mot de passe.
-- En Docker, l'adresse d'ingress n'est jamais considérée comme sûre.
-- Les liens de la page sont relatifs, pour fonctionner derrière ingress et derrière un proxy.
+- Ailleurs, l'adresse d'ingress n'est jamais considérée comme sûre.
+- Les liens de la page sont relatifs, pour fonctionner derrière ingress et derrière un proxy, sous-dossier compris.
 - L'app fonctionne sans MQTT et sans Home Assistant.
+
+**Serveur de l'utilisateur.** Aucun système n'est visé, et ce qui en dépend n'est pas fourni : service, utilisateur, proxy HTTPS. Ce qui est commun à tous est automatisé.
+
+- `python start.py` installe les dépendances dans le dossier de l'app, lit `.env` et démarre. Une app dans un autre langage suit le même principe avec ses propres outils.
+- La documentation donne la version minimale du langage, les outils externes nécessaires, la commande de démarrage et le module à lancer avec un autre serveur.
+- L'app n'écrit que dans son dossier, dans celui des données et dans ceux que l'utilisateur lui donne.
+
+**Intégrations et cartes HACS.** Seulement si l'app a besoin de plus que MQTT.
+
+- HACS ne gère qu'une intégration ou une carte par dépôt : chacune a le sien, nommé `<App>-HACS`.
+- Le dépôt contient `hacs.json`, une icône, un README et des versions GitHub ; ses contrôles HACS et Home Assistant (`hassfest`, pour une intégration) passent.
+- Le README de l'app et celui de `hassio-addons` y renvoient.
 
 ## 7. Ports
 
-- La page écoute sur `8099` dans le conteneur.
+- La page écoute sur `8099` dans le conteneur. Sur le serveur de l'utilisateur, elle écoute par défaut sur `127.0.0.1`, au port d'hôte du tableau ci-dessous ; l'adresse et le port se règlent.
 - Dans Home Assistant, ce port est déclaré mais fermé par défaut (`8099/tcp: null`) ; l'utilisateur peut l'ouvrir dans la configuration réseau de l'add-on.
 - Le mot de passe de cet accès est l'option `admin_password`. Port ouvert sans mot de passe : l'accès direct est refusé avec un message qui dit quoi faire, ingress continue de fonctionner.
 - Un port n'est ouvert par défaut que pour ce qui ne peut pas passer par ingress (borne, client MCP, invités).
 - Chaque port est décrit dans `ports_description`.
-- En Docker, chaque app a son port d'hôte par défaut, modifiable par l'utilisateur :
+- En Docker et sur un serveur, chaque app a son port par défaut, modifiable par l'utilisateur :
 
 | App | Page (hôte) | Autre port |
 |---|---|---|
@@ -113,7 +150,7 @@ L'app est dans Home Assistant si `SUPERVISOR_TOKEN` existe.
 
 ## 9. Données
 
-- Tout ce qui doit survivre est dans `/data`.
+- Tout ce qui doit survivre est dans un seul dossier, séparé du code (§6). Il passe d'une installation à l'autre.
 - Une mise à jour migre les données seule, sans perte ; la migration est testée.
 - Une suppression de données demande une confirmation.
 - La documentation dit quoi sauvegarder.
@@ -138,20 +175,22 @@ L'app est dans Home Assistant si `SUPERVISOR_TOKEN` existe.
 
 - Documentation et changelog en français, sans tiret cadratin. Une phrase en anglais dans le README et sur Docker Hub.
 - Aucune référence à une installation personnelle, à une personne ou à une conversation.
+- `DOCS.md` commence par **Installer** (les trois façons), **Mettre à jour** et **Sauvegarder**.
 - README et notes courts, sans information périmée. Licence MIT ; projets repris cités avec leur licence.
 - Dépendances à version fixée, suivies par Dependabot.
-- Avant toute poussée : syntaxe, tests complets, essai de démarrage dans les deux modes.
+- Avant toute poussée : syntaxe et tests complets. Avant toute publication, GitHub installe et démarre les trois formes ; celle du serveur est essayée sous Linux, macOS et Windows.
 - Journaux sur la sortie standard, niveau réglable (`log_level`), version affichée au démarrage.
 - `HEALTHCHECK` dans l'image.
 
 ## 12. Liste de contrôle d'une nouvelle app
 
 - [ ] Nom et identifiant validés par le mainteneur
-- [ ] Fichiers du §2, version `0.1.0`, `stage: experimental`, ligne dans `dev-only.txt`
-- [ ] Trois accès testés : ingress, port et mot de passe dans Home Assistant, port et mot de passe en Docker
+- [ ] Dépôt de l'app créé, fichiers du §2, version `0.1.0`
+- [ ] Fiche dans `hassio-addons`, `stage: experimental`, ligne dans `dev-only.txt`
+- [ ] Trois installations essayées : add-on (ingress, puis port et mot de passe), Docker, serveur
 - [ ] Port d'hôte réservé dans la table du §7
 - [ ] En-tête conforme au §10
-- [ ] Workflow : tests, image de test démarrée, publication depuis `dev`
+- [ ] Workflows du modèle : essais des trois formes, publication depuis `dev`
 - [ ] Paquet GHCR public, installation essayée
 - [ ] Passage en bêta sur `main` : accord du mainteneur, usage réel, ligne retirée de `dev-only.txt`, « Bêta » dans le README
 - [ ] Passage en stable : `stage: experimental` retiré, Portainer, Docker Hub et site
