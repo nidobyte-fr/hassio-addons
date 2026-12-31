@@ -38,6 +38,7 @@ L'identifiant ne change jamais : Home Assistant y attache l'installation et ses 
 |---|---|---|
 | Rôle | développement et tests | versions publiques, stables ou bêta |
 | Accès | poussée après accord | pull request, jamais en avance sur `dev` |
+| Nom du catalogue (`repository.json`) | « Nidobyte (dev) » | « Nidobyte », vérifié par le garde-fou |
 | Image GHCR | `<version>` | aucune nouvelle construction |
 | Docker Hub | rien | `<version>` et `latest` |
 

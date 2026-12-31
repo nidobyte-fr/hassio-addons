@@ -1,5 +1,6 @@
 #!/bin/sh
-# Échoue si un add-on de .github/dev-only.txt est présent dans l'arborescence.
+# Échoue si un add-on de .github/dev-only.txt est présent dans l'arborescence,
+# ou si le catalogue porte le nom de celui de dev.
 set -eu
 
 list=.github/dev-only.txt
@@ -22,6 +23,12 @@ for name in $(sed 's/#.*//' "$list"); do
         failed=1
     fi
 done
+
+# Sur main, le catalogue s'appelle « Nidobyte » ; « Nidobyte (dev) » est celui de dev.
+if ! grep -q '"name": "Nidobyte",' repository.json; then
+    echo "::error file=repository.json::Le nom du catalogue doit être « Nidobyte » sur main."
+    failed=1
+fi
 
 if [ "$failed" = 0 ]; then
     echo "Aucun add-on réservé à dev."
