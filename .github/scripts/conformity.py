@@ -45,6 +45,7 @@ def check(root: Path) -> set[str]:
     images = {t["image"].rpartition(":")[0].rpartition("/")[2]: t["image"].rpartition(":")[2]
               for t in json.loads((root / "portainer/templates.json").read_text(encoding="utf-8"))["templates"]}
     ports: dict[int, str] = {}
+    dev_catalog = json.loads((root / "repository.json").read_text(encoding="utf-8"))["name"].endswith("(dev)")
     for app in sorted(path for path in root.iterdir() if path.is_dir()):
         config = config_of(app)
         if config is None or app.name in THIRD_PARTY:
@@ -59,6 +60,10 @@ def check(root: Path) -> set[str]:
         for name in FILES:
             if not (app / name).exists():
                 gap(f"fichier {name}")
+        marks = [str(config["name"]).endswith("(dev)"), str(config.get("panel_title", "(dev)" if dev_catalog else "")).endswith("(dev)"),
+                 (config.get("environment") or {}).get("NIDOBYTE_BRANCH") == "dev"]
+        if any(mark != dev_catalog for mark in marks):
+            gap("repère de la branche dev")
         if not image:
             gap("image publiée")
         if set(config.get("arch", [])) != {"amd64", "aarch64"}:
@@ -80,8 +85,10 @@ def check(root: Path) -> set[str]:
         workflow = root / ".github/workflows" / f"{app.name.lower()}-build.yml"
         if not workflow.exists() or "pytest" not in workflow.read_text(encoding="utf-8"):
             gap("tests dans le workflow")
-        if experimental != (app.name in dev_only):
+        if app.name in dev_only and not experimental:
             gap("stage experimental et dev-only.txt d'accord")
+        if experimental and app.name not in dev_only and not re.search(rf"\({app.name}/\).*Bêta", (root / "README.md").read_text(encoding="utf-8")):
+            gap("mention « Bêta » dans le README du dépôt")
         if experimental and (image in images or (root / "dockerhub" / f"{image}.md").exists()):
             gap("app expérimentale absente de Portainer et Docker Hub")
         if not experimental and image and images.get(image) != version:
