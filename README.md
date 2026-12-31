@@ -28,6 +28,7 @@ homework tracker.*
 | [**MicroOcpp Simulator**](MicroOcppSimulator/) | Simule une borne OCPP 1.6 pour tester une supervision sans borne physique. | amd64, aarch64, armhf, armv7, i386 |
 | [**NidoJob**](NidoJob/) | Surveille les offres d'emploi des pages d'entreprises et des sites d'emploi (Indeed, HelloWork, LinkedIn) selon vos recherches. Bêta. | amd64, aarch64 |
 | [**NidoReplay**](NidoReplay/) | Replays de France TV et d'Arte et programme TV de la TNT, avec téléchargement automatique des nouveaux épisodes, rangés pour Plex, Emby ou Jellyfin. Bêta. | amd64, aarch64 |
+| [**NidoParty**](NidoParty/) | Organise une fête : invités par foyer, invitations avec lien personnel, réponses, sondages, mails, SMS, budget et partage des frais. Bêta. | amd64, aarch64 |
 | [**Brightspace Agenda**](Brightspace-Agenda/) | Suivi des devoirs, sessions live et ateliers pour les établissements sous Brightspace by D2L, avec panneau latéral. | amd64, aarch64 |
 
 La documentation de chaque add-on est dans son onglet **Documentation** dans
@@ -50,8 +51,8 @@ la même image :
   l'URL `https://github.com/nidobyte-fr/hassio-addons#dev`. Il s'affiche sous le
   nom « Nidobyte (dev) » dans la boutique.
 
-MCP Gateway, OCPP Backoffice Server, NidoJob et NidoReplay utilisent des images
-multi-arch précompilées, publiées sur GHCR (`ghcr.io/nidobyte-fr/...`) par GitHub Actions :
+MCP Gateway, OCPP Backoffice Server, NidoJob, NidoReplay et NidoParty utilisent des
+images multi-arch précompilées, publiées sur GHCR (`ghcr.io/nidobyte-fr/...`) par GitHub Actions :
 Home Assistant télécharge l'image au lieu de la construire.
 
 ## Contribuer
