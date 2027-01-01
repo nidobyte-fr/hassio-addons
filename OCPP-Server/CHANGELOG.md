@@ -1,3 +1,8 @@
+## 0.19.53
+
+- **Corrigé** : quand le disque de la machine était saturé, l'enregistrement d'un relevé pouvait figer tout le serveur, jusqu'à presque une minute, et la borne se déconnectait. Les enregistrements se font maintenant à part : pendant ce temps, le serveur continue de répondre aux bornes, à Home Assistant et à la page web. Un disque saturé peut encore ralentir l'affichage.
+- Les README présentent l'add-on comme une **bêta** jusqu'à la 1.0.0. Rien ne change dans son fonctionnement.
+
 ## 0.19.52
 
 - **Corrigé** : l'export des données contient aussi les bornes autorisées pour chaque véhicule et les réglages généraux (fuseau horaire, mode débug, relances de démarrage, alerte de véhicule branché, reset automatique), qui manquaient. Les anciens exports restent importables.

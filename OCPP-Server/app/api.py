@@ -20,7 +20,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 
-from .db import get_db
+from .db import get_db, commit_off_loop
 from .models import (
     Charger, ChargerMode, AuthMode, Transaction, MeterValue, User, UserRole,
     UserVehicle, UserCharger, UserPermission, ConnectorStatus,
@@ -658,7 +658,7 @@ async def hard_delete_charger(
     db.query(ConfigurationKey).filter(ConfigurationKey.charger_id == charger_id).delete()
     db.query(UserCharger).filter(UserCharger.charger_id == charger_id).delete()
     db.delete(charger)
-    db.commit()
+    await commit_off_loop(db)
     CONNECTED_CHARGERS.pop(charger_id, None)
     await mqtt_bridge.unpublish_charger_discovery(charger_id, connector_ids)
     return {"status": "ok", "detached_sessions": txn_count}
@@ -737,7 +737,7 @@ async def set_charger_display_name(
     if not charger:
         raise HTTPException(status_code=404, detail="Borne inconnue")
     charger.display_name = body.display_name or None
-    db.commit()
+    await commit_off_loop(db)
     # Republie immédiatement la découverte MQTT (borne + tous ses connecteurs) :
     # l'appareil côté HA doit suivre le renommage sans attendre une
     # reconnexion ou le prochain redémarrage du pont MQTT.
@@ -969,7 +969,7 @@ async def set_light_settings(
     charger.light_night_reduction = body.night_reduction
     charger.light_night_start = body.night_start
     charger.light_night_end = body.night_end
-    db.commit()
+    await commit_off_loop(db)
     # Applique immédiatement si la borne est connectée, pour un retour visuel
     # sans attendre la prochaine transition de connecteur ou le tick du
     # planificateur. Le réglage reste enregistré même si la borne est hors
@@ -1360,7 +1360,7 @@ async def create_external_charge(
         battery_percent_end=body.battery_percent_end,
     )
     db.add(txn)
-    db.commit()
+    await commit_off_loop(db)
     db.refresh(txn)
     # Peut devenir la « dernière charge » la plus récente du véhicule côté MQTT
     # (odomètre notamment, rarement connu au moment d'une charge OCPP réelle,
@@ -1457,7 +1457,7 @@ async def update_session(
             s.start_time = _parse_iso(data["start_time"])
         if "stop_time" in data:
             s.stop_time = _parse_iso(data["stop_time"])
-    db.commit()
+    await commit_off_loop(db)
     # L'odomètre (et parfois vehicle_id) est le plus souvent saisi ICI, après
     # coup, pas au moment de StopTransaction : c'est ce chemin qui doit
     # répercuter la mise à jour côté MQTT (odomètre, km depuis la charge
@@ -1711,7 +1711,7 @@ async def _sync_vehicle_chargers(db: Session, vehicle: Vehicle, charger_ids):
     db.query(VehicleCharger).filter(VehicleCharger.vehicle_id == vehicle.id).delete(synchronize_session=False)
     for cid in after:
         db.add(VehicleCharger(vehicle_id=vehicle.id, charger_id=cid))
-    db.commit()
+    await commit_off_loop(db)
     for cid in before | after:
         await sync_local_auth_list(cid)
 
@@ -1766,7 +1766,7 @@ async def create_vehicle(body: VehicleCreate, db: Session = Depends(get_db), use
     uid = get_user_id(user)
     if uid:
         db.add(UserVehicle(user_id=uid, vehicle_id=vehicle.id))
-    db.commit()
+    await commit_off_loop(db)
     db.refresh(vehicle)
     await _sync_vehicle_chargers(db, vehicle, body.charger_ids)
     # Véhicule = appareil MQTT à part entière (voir mqtt_bridge.publish_vehicle_discovery).
@@ -1804,7 +1804,7 @@ async def update_vehicle(
     vehicle.name = body.name.strip()
     vehicle.id_tag = body.id_tag or None
     vehicle.battery_capacity_kwh = body.battery_capacity_kwh
-    db.commit()
+    await commit_off_loop(db)
     await _sync_vehicle_chargers(db, vehicle, body.charger_ids)
     # Republie la découverte : le nom affiché de l'appareil MQTT doit suivre
     # un éventuel renommage, et battery_capacity_kwh peut avoir changé.
@@ -1829,7 +1829,7 @@ async def delete_vehicle(vehicle_id: int, db: Session = Depends(get_db), user=De
     affected_chargers = _vehicle_charger_ids(db, vehicle_id)
     vehicle.deleted_at = datetime.utcnow()
     vehicle.id_tag = None
-    db.commit()
+    await commit_off_loop(db)
     # Un véhicule désactivé sort de _authorized_id_tags_for_charger : les
     # bornes qui l'avaient dans leur liste locale doivent être resynchronisées
     # pour retirer son idTag.
@@ -1851,7 +1851,7 @@ async def reactivate_vehicle(vehicle_id: int, db: Session = Depends(get_db), use
     if allowed_ids is not None and vehicle_id not in allowed_ids:
         raise HTTPException(status_code=403, detail="Véhicule non associé à votre compte")
     vehicle.deleted_at = None
-    db.commit()
+    await commit_off_loop(db)
     # Symétrique de la désactivation : redonner l'idTag (une fois resaisi) à la
     # liste locale des bornes associées. Sans idTag pour l'instant, ce sera un
     # no-op côté _authorized_id_tags_for_charger jusqu'à sa resaisie.
@@ -1899,7 +1899,7 @@ async def hard_delete_vehicle(vehicle_id: int, db: Session = Depends(get_db), us
     db.query(UserVehicle).filter(UserVehicle.vehicle_id == vehicle_id).delete(synchronize_session=False)
     db.query(VehicleCharger).filter(VehicleCharger.vehicle_id == vehicle_id).delete(synchronize_session=False)
     db.delete(vehicle)
-    db.commit()
+    await commit_off_loop(db)
     # Suppression définitive uniquement (contrairement à la désactivation,
     # réversible, qui laisse les entités MQTT en place) : l'appareil disparaît
     # aussi côté HA.

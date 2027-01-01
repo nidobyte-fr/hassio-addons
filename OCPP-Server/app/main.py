@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from ocpp.v16 import call
 from ocpp.v16.enums import MessageTrigger
 
-from .db import init_db, SessionLocal, engine
+from .db import init_db, SessionLocal, engine, db_writes, commit_off_loop, start_checkpoints
 from .models import Charger, ChargerMode, Transaction, ConnectorStatus
 from .pricing import freeze_transaction_cost
 from .api import router as api_router
@@ -169,6 +169,7 @@ async def _loop_watchdog(interval: float = 1.0):
 async def on_startup():
     freeze_probe.instrument_engine(engine)
     init_db()
+    start_checkpoints()
     _reconcile_stale_transactions()
     asyncio.create_task(mqtt_bridge.run_mqtt_bridge())
     asyncio.create_task(run_scheduler())
@@ -176,7 +177,7 @@ async def on_startup():
     asyncio.create_task(freeze_probe.run_heartbeat())
 
 
-APP_VERSION = "0.19.52"
+APP_VERSION = "0.19.53"
 
 
 @app.get("/healthz")
@@ -225,20 +226,21 @@ async def ocpp_endpoint(websocket: WebSocket, charge_point_id: str):
     logger.info("Nouvelle connexion OCPP : %s (sous-protocole %s)", charge_point_id, subprotocol)
 
     db: Session = SessionLocal()
-    try:
-        charger = db.query(Charger).filter(Charger.id == charge_point_id).first()
-        if not charger:
-            charger = Charger(id=charge_point_id, mode=ChargerMode.local)
-            db.add(charger)
-            db.commit()
-        elif charger.deleted_at is not None:
-            charger.deleted_at = None
-            db.commit()
-        mode = charger.mode
-        relay_url = charger.relay_url
-        display_name = charger.display_name
-    finally:
-        db.close()
+    async with db_writes():
+        try:
+            charger = db.query(Charger).filter(Charger.id == charge_point_id).first()
+            if not charger:
+                charger = Charger(id=charge_point_id, mode=ChargerMode.local)
+                db.add(charger)
+                await commit_off_loop(db)
+            elif charger.deleted_at is not None:
+                charger.deleted_at = None
+                await commit_off_loop(db)
+            mode = charger.mode
+            relay_url = charger.relay_url
+            display_name = charger.display_name
+        finally:
+            db.close()
 
     await mqtt_bridge.publish_discovery(charge_point_id, mode.value, display_name)
 

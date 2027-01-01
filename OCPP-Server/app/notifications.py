@@ -26,6 +26,7 @@ import urllib.request
 from datetime import datetime
 
 from . import db as _db
+from .db import db_writes, commit_off_loop
 from .models import (
     AppSetting, Charger, NotificationSetting, PushSubscription, User, UserCharger,
     UserRole, UserVehicle, Vehicle,
@@ -418,34 +419,35 @@ async def _dispatch(event, charger_id, connector_id, vehicle_id, only_user_id, c
     """Envoie l'événement ; renvoie le bilan par canal (utilisé par le test)."""
     result = {"push": 0, "push_failed": 0, "ha": 0, "ha_failed": 0, "mqtt": False, "errors": []}
     db = _db.SessionLocal()
-    try:
-        full = _context(db, charger_id, vehicle_id, ctx)
-        title, body = build_message(event, full)
-        tag = f"ocpp-{event}-{charger_id or ''}-{connector_id or ''}"
-        category = EVENTS.get(event)
-        if only_user_id is not None:
-            users = db.query(User).filter(User.id == only_user_id).all()
-        else:
-            users = recipients(db, event, charger_id, vehicle_id)
+    async with db_writes():
+        try:
+            full = _context(db, charger_id, vehicle_id, ctx)
+            title, body = build_message(event, full)
+            tag = f"ocpp-{event}-{charger_id or ''}-{connector_id or ''}"
+            category = EVENTS.get(event)
+            if only_user_id is not None:
+                users = db.query(User).filter(User.id == only_user_id).all()
+            else:
+                users = recipients(db, event, charger_id, vehicle_id)
 
-        push_jobs, ha_jobs = [], []
-        private_pem = None
-        for u in users:
-            st = db.query(NotificationSetting).filter(NotificationSetting.user_id == u.id).first()
-            if category is not None and category not in categories_of(st):
-                continue
-            if st is None or st.push_enabled is not False:
-                subs = db.query(PushSubscription).filter(PushSubscription.user_id == u.id).all()
-                if subs and private_pem is None:
-                    private_pem, _ = vapid_keys(db)
-                for s in subs:
-                    push_jobs.append((s.id, {"endpoint": s.endpoint, "keys": {"p256dh": s.p256dh, "auth": s.auth}}))
-            if u.role == UserRole.admin:
-                # Canal Home Assistant réservé aux administrateurs.
-                ha_jobs.extend(ha_services_of(st))
-        db.commit()
-    finally:
-        db.close()
+            push_jobs, ha_jobs = [], []
+            private_pem = None
+            for u in users:
+                st = db.query(NotificationSetting).filter(NotificationSetting.user_id == u.id).first()
+                if category is not None and category not in categories_of(st):
+                    continue
+                if st is None or st.push_enabled is not False:
+                    subs = db.query(PushSubscription).filter(PushSubscription.user_id == u.id).all()
+                    if subs and private_pem is None:
+                        private_pem, _ = vapid_keys(db)
+                    for s in subs:
+                        push_jobs.append((s.id, {"endpoint": s.endpoint, "keys": {"p256dh": s.p256dh, "auth": s.auth}}))
+                if u.role == UserRole.admin:
+                    # Canal Home Assistant réservé aux administrateurs.
+                    ha_jobs.extend(ha_services_of(st))
+            await commit_off_loop(db)
+        finally:
+            db.close()
 
     payload = json.dumps({"title": title, "body": body, "tag": tag, "event": event,
                           "charger_id": charger_id, "connector_id": connector_id})
@@ -475,16 +477,17 @@ async def _dispatch(event, charger_id, connector_id, vehicle_id, only_user_id, c
 
     if gone or ok_ids:
         db = _db.SessionLocal()
-        try:
-            if gone:
-                db.query(PushSubscription).filter(PushSubscription.id.in_(gone)).delete(synchronize_session=False)
-                logger.info("%d abonnement(s) push expiré(s) supprimé(s)", len(gone))
-            if ok_ids:
-                db.query(PushSubscription).filter(PushSubscription.id.in_(ok_ids)).update(
-                    {PushSubscription.last_success_at: datetime.utcnow()}, synchronize_session=False)
-            db.commit()
-        finally:
-            db.close()
+        async with db_writes():
+            try:
+                if gone:
+                    db.query(PushSubscription).filter(PushSubscription.id.in_(gone)).delete(synchronize_session=False)
+                    logger.info("%d abonnement(s) push expiré(s) supprimé(s)", len(gone))
+                if ok_ids:
+                    db.query(PushSubscription).filter(PushSubscription.id.in_(ok_ids)).update(
+                        {PushSubscription.last_success_at: datetime.utcnow()}, synchronize_session=False)
+                await commit_off_loop(db)
+            finally:
+                db.close()
 
     if charger_id and event != "test":
         try:

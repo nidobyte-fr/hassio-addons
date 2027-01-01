@@ -14,6 +14,7 @@ StopTransactionOnEVSideDisconnect = false, et les réglages de la base
 (réserve de connexions, WAL, index).
 """
 import sys, os
+import tempfile
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import asyncio
@@ -21,7 +22,7 @@ from datetime import datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
-from sqlalchemy import create_engine, inspect
+from sqlalchemy import inspect
 from sqlalchemy.orm import sessionmaker
 
 os.environ.setdefault("OCPP_DATA_DIR", "/tmp/test_ocpp")
@@ -37,10 +38,10 @@ from app.models import (
 )
 from app.csms_local import LocalChargePoint
 
-TEST_ENGINE = create_engine(
-    "sqlite:///file:abortedstart?mode=memory&cache=shared&uri=true",
-    connect_args={"check_same_thread": False},
-)
+# Base dans un fichier, comme en vrai : en mémoire, toutes les sessions d'un
+# thread partagent une connexion, et en fermer une annule le commit en cours
+# dans le thread d'écriture.
+TEST_ENGINE = _app_db.make_engine("sqlite:///" + os.path.join(tempfile.mkdtemp(), "test.sqlite"))
 TestingSession = sessionmaker(bind=TEST_ENGINE, autoflush=False, autocommit=False)
 
 
@@ -49,10 +50,12 @@ def setup_db(monkeypatch):
     monkeypatch.setattr(_app_db, "SessionLocal", TestingSession)
     monkeypatch.setattr(_csms, "SessionLocal", TestingSession)
     # Délais réduits : les tests ne doivent pas attendre des secondes réelles.
-    monkeypatch.setattr(_csms, "START_RETRY_DELAY_S", 0)
+    # Courts mais pas nuls : en vrai, les messages suivants de la borne sont
+    # enregistrés bien avant la fin de ces délais.
+    monkeypatch.setattr(_csms, "START_RETRY_DELAY_S", 0.08)
     monkeypatch.setattr(_csms, "START_RETRY_WAIT_PREPARING_S", 2)
     monkeypatch.setattr(_csms, "START_RETRY_WAIT_START_S", 2)
-    monkeypatch.setattr(_csms, "EV_DISCONNECT_GRACE_S", 0)
+    monkeypatch.setattr(_csms, "EV_DISCONNECT_GRACE_S", 0.08)
     monkeypatch.setattr(_csms, "EV_DISCONNECT_STOP_WAIT_S", 0)
     _csms.START_RETRIES.clear()
     _csms.PENDING_REMOTE_STARTS.clear()

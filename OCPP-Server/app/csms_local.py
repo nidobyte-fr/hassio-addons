@@ -12,7 +12,7 @@ from ocpp.v16.enums import (
     ClearChargingProfileStatus, ResetType, UpdateType,
 )
 
-from .db import SessionLocal
+from .db import SessionLocal, db_writes, commit_off_loop
 from .models import Charger, ChargerMode, Transaction, MeterValue, ConfigurationKey, ConnectorStatus, Vehicle, VehicleCharger, AppSetting
 from .pricing import freeze_transaction_cost, compute_session_cost, resolve_plan_for_charger
 from . import mqtt_bridge
@@ -369,47 +369,48 @@ async def finalize_orphan_transaction(charger_id: str, connector_id: int, stop_t
     last_cost = None
     last_vehicle_id = None
     txn_id = None
-    try:
-        row = db.query(ConnectorStatus).filter(
-            ConnectorStatus.charger_id == charger_id,
-            ConnectorStatus.connector_id == connector_id,
-        ).first()
-        if row is None or row.status not in expected_statuses:
-            return False
-        txn = db.query(Transaction).filter(
-            Transaction.charger_id == charger_id,
-            Transaction.connector_id == connector_id,
-            Transaction.status == "active",
-        ).order_by(Transaction.id.desc()).first()
-        if txn is None or (only_txn_id is not None and txn.id != only_txn_id):
-            return False
+    async with db_writes():
+        try:
+            row = db.query(ConnectorStatus).filter(
+                ConnectorStatus.charger_id == charger_id,
+                ConnectorStatus.connector_id == connector_id,
+            ).first()
+            if row is None or row.status not in expected_statuses:
+                return False
+            txn = db.query(Transaction).filter(
+                Transaction.charger_id == charger_id,
+                Transaction.connector_id == connector_id,
+                Transaction.status == "active",
+            ).order_by(Transaction.id.desc()).first()
+            if txn is None or (only_txn_id is not None and txn.id != only_txn_id):
+                return False
 
-        end = stop_time or datetime.utcnow()
-        if txn.start_time and end < txn.start_time:
-            end = txn.start_time
+            end = stop_time or datetime.utcnow()
+            if txn.start_time and end < txn.start_time:
+                end = txn.start_time
 
-        if txn.meter_stop is None:
-            txn.meter_stop = _last_register_wh(db, charger_id, connector_id, txn.id, txn.meter_start)
+            if txn.meter_stop is None:
+                txn.meter_stop = _last_register_wh(db, charger_id, connector_id, txn.id, txn.meter_start)
 
-        txn.stop_time = end
-        txn.status = "completed"
-        txn.close_reason = reason
-        txn.deferred_until = None
-        if txn.charging_since:
-            txn.charging_seconds = (txn.charging_seconds or 0.0) + max(0.0, (end - txn.charging_since).total_seconds())
-            txn.charging_since = None
-        if txn.start_time:
-            duration_min = round((end - txn.start_time).total_seconds() / 60, 1)
-        db.flush()
-        freeze_transaction_cost(db, txn)
-        notifications.notify_session_end(txn)
-        db.commit()
-        txn_id = txn.id
-        last_energy_wh = txn.energy_wh
-        last_cost = txn.cost
-        last_vehicle_id = txn.vehicle_id
-    finally:
-        db.close()
+            txn.stop_time = end
+            txn.status = "completed"
+            txn.close_reason = reason
+            txn.deferred_until = None
+            if txn.charging_since:
+                txn.charging_seconds = (txn.charging_seconds or 0.0) + max(0.0, (end - txn.charging_since).total_seconds())
+                txn.charging_since = None
+            if txn.start_time:
+                duration_min = round((end - txn.start_time).total_seconds() / 60, 1)
+            db.flush()
+            freeze_transaction_cost(db, txn)
+            notifications.notify_session_end(txn)
+            await commit_off_loop(db)
+            txn_id = txn.id
+            last_energy_wh = txn.energy_wh
+            last_cost = txn.cost
+            last_vehicle_id = txn.vehicle_id
+        finally:
+            db.close()
 
     logger.info("Borne %s connecteur %s : transaction %s clôturée côté serveur (%s sans StopTransaction)",
                 charger_id, connector_id, txn_id, "/".join(expected_statuses))
@@ -463,16 +464,17 @@ class LocalChargePoint(ChargePoint16):
         PENDING_REBOOT_KEYS.pop(self.id, None)
         queue_watch.note_boot(self.id)
         db = self._db()
-        try:
-            charger = self._get_or_create_charger(db)
-            charger.vendor = charge_point_vendor
-            charger.model = charge_point_model
-            charger.serial = kwargs.get("charge_point_serial_number")
-            charger.ocpp_version = "1.6"
-            charger.last_seen = datetime.utcnow()
-            db.commit()
-        finally:
-            db.close()
+        async with db_writes():
+            try:
+                charger = self._get_or_create_charger(db)
+                charger.vendor = charge_point_vendor
+                charger.model = charge_point_model
+                charger.serial = kwargs.get("charge_point_serial_number")
+                charger.ocpp_version = "1.6"
+                charger.last_seen = datetime.utcnow()
+                await commit_off_loop(db)
+            finally:
+                db.close()
 
         asyncio.create_task(self._detect_smart_charging())
         # Reconnexion = bon moment pour resynchroniser la luminosité en mode
@@ -502,13 +504,14 @@ class LocalChargePoint(ChargePoint16):
                     SMART_CHARGING_SUPPORT[self.id] = supported
                     # Mise à jour en base
                     db = self._db()
-                    try:
-                        charger = db.query(Charger).filter(Charger.id == self.id).first()
-                        if charger:
-                            charger.smart_charging = supported
-                            db.commit()
-                    finally:
-                        db.close()
+                    async with db_writes():
+                        try:
+                            charger = db.query(Charger).filter(Charger.id == self.id).first()
+                            if charger:
+                                charger.smart_charging = supported
+                                await commit_off_loop(db)
+                        finally:
+                            db.close()
                     logger.info("Borne %s : SmartCharging %s", self.id,
                                 "supporté" if supported else "non supporté")
                     return
@@ -565,154 +568,155 @@ class LocalChargePoint(ChargePoint16):
         do_auto_start = False
         check_finishing = False
         ev_disconnect_txn_id = None
-        try:
-            charger = self._get_or_create_charger(db)
-            charger.last_seen = datetime.utcnow()
+        async with db_writes():
+            try:
+                charger = self._get_or_create_charger(db)
+                charger.last_seen = datetime.utcnow()
 
-            entry = db.query(ConnectorStatus).filter(
-                ConnectorStatus.charger_id == self.id,
-                ConnectorStatus.connector_id == connector_id,
-            ).first()
-            if not entry:
-                entry = ConnectorStatus(charger_id=self.id, connector_id=connector_id)
-                db.add(entry)
-            old_status = entry.status
-            old_error = entry.error_code
-            entry.status = status
-            entry.error_code = kwargs.get("error_code")
-            new_error = entry.error_code
-            in_fault = status == "Faulted" or (new_error not in (None, "", "NoError"))
-            was_fault = old_status == "Faulted" or (old_error not in (None, "", "NoError"))
-            if status == "Preparing" and old_status != "Preparing" and connector_id:
-                notifications.connector_plugged(self.id, connector_id)
-            elif status in ("Available", "Unavailable", "Faulted") and connector_id:
-                notifications.connector_unplugged(self.id, connector_id)
-            if in_fault and (not was_fault or new_error != old_error):
-                label = "borne" if connector_id == 0 else f"connecteur {connector_id}"
-                info = kwargs.get("info") or kwargs.get("vendor_error_code")
-                detail = f"{label} en défaut ({new_error or status}{', ' + str(info) if info else ''})"
-                notifications.notify("connector_fault", self.id, connector_id or None, detail=detail)
-            entry.updated_at = datetime.utcnow()
-
-            # Première arrivée sur Finishing : on vérifiera dans un instant que
-            # la borne a bien envoyé son StopTransaction (voir
-            # FINISHING_STOP_GRACE_S), sinon on clôt la transaction nous-mêmes.
-            check_finishing = connector_id != 0 and status == "Finishing" and old_status != "Finishing"
-
-            if connector_id == 0:
-                charger.status = status
-
-            # Suivi du temps de charge EFFECTIF (voir commentaire sur
-            # Transaction.charging_seconds) : uniquement sur une vraie
-            # transition touchant "Charging", jamais sur un renvoi redondant du
-            # même statut (une borne peut resignaler périodiquement le même
-            # statut, ce qui ne doit pas réinitialiser charging_since).
-            if connector_id != 0 and status != old_status:
-                active_txn = db.query(Transaction).filter(
-                    Transaction.charger_id == self.id,
-                    Transaction.connector_id == connector_id,
-                    Transaction.status == "active",
-                ).order_by(Transaction.id.desc()).first()
-                if active_txn:
-                    now = datetime.utcnow()
-                    if status == "Charging":
-                        active_txn.charging_since = now
-                        notifications.notify_charge_started(active_txn)
-                    elif old_status == "Charging" and active_txn.charging_since:
-                        active_txn.charging_seconds = (active_txn.charging_seconds or 0.0) + (now - active_txn.charging_since).total_seconds()
-                        active_txn.charging_since = None
-
-            # "Preparing" ne peut physiquement survenir que depuis un
-            # connecteur déjà libre (câble qu'on vient de brancher sur un
-            # connecteur au repos) : au même titre qu'"Available", c'est donc
-            # un signal fiable qu'une transaction encore marquée "active" ici
-            # est en réalité obsolète (ex. StopTransaction perdu lors d'une
-            # coupure réseau). Sans ce filet, une transaction fantôme peut
-            # rester ouverte des heures (observé en prod : 37h), et surtout
-            # bloque à tort la vérification has_active ci-dessous, empêchant
-            # le démarrage automatique d'une VRAIE nouvelle charge.
-            if status in ("Available", "Preparing") and connector_id != 0:
-                stale = db.query(Transaction).filter(
-                    Transaction.charger_id == self.id,
-                    Transaction.connector_id == connector_id,
-                    Transaction.status == "active",
+                entry = db.query(ConnectorStatus).filter(
+                    ConnectorStatus.charger_id == self.id,
+                    ConnectorStatus.connector_id == connector_id,
                 ).first()
-                if stale and _ev_disconnect_keeps_transaction(db, self.id):
-                    # La borne garde sa transaction ouverte malgré le véhicule
-                    # vu débranché : on ne clôt rien tout de suite (voir
-                    # EV_DISCONNECT_GRACE_S), la charge peut reprendre.
-                    if (self.id, connector_id) not in EV_DISCONNECT_PENDING:
-                        EV_DISCONNECT_PENDING.add((self.id, connector_id))
-                        ev_disconnect_txn_id = stale.id
-                    stale = None
-                if stale:
-                    stale.stop_time = datetime.utcnow()
-                    if stale.meter_stop is None:
-                        stale.meter_stop = _last_register_wh(db, self.id, connector_id, stale.id, stale.meter_start)
-                    stale.status = "completed"
-                    stale.close_reason = "reconciled"
-                    if stale.start_time:
-                        closed_duration_min = round((stale.stop_time - stale.start_time).total_seconds() / 60, 1)
-                    db.flush()
-                    freeze_transaction_cost(db, stale)
-                    # Démarrage avorté (voir ABORTED_START_MAX_S) : le
-                    # StopTransaction de la borne suit dans quelques secondes
-                    # et la charge va être relancée. On ne publie donc pas
-                    # cette tentative à 0 Wh comme « dernière charge ».
-                    blip = (
-                        not stale.unauthorized
-                        and stale.start_time is not None
-                        and (stale.stop_time - stale.start_time).total_seconds() <= ABORTED_START_MAX_S
-                        and (stale.energy_wh or 0.0) <= ABORTED_START_MAX_WH
-                    )
-                    if blip:
-                        closed_duration_min = None
-                    else:
-                        notifications.notify_session_end(stale)
-                        last_energy_wh = stale.energy_wh
-                        last_cost = stale.cost
-                        last_vehicle_id = stale.vehicle_id
+                if not entry:
+                    entry = ConnectorStatus(charger_id=self.id, connector_id=connector_id)
+                    db.add(entry)
+                old_status = entry.status
+                old_error = entry.error_code
+                entry.status = status
+                entry.error_code = kwargs.get("error_code")
+                new_error = entry.error_code
+                in_fault = status == "Faulted" or (new_error not in (None, "", "NoError"))
+                was_fault = old_status == "Faulted" or (old_error not in (None, "", "NoError"))
+                if status == "Preparing" and old_status != "Preparing" and connector_id:
+                    notifications.connector_plugged(self.id, connector_id)
+                elif status in ("Available", "Unavailable", "Faulted") and connector_id:
+                    notifications.connector_unplugged(self.id, connector_id)
+                if in_fault and (not was_fault or new_error != old_error):
+                    label = "borne" if connector_id == 0 else f"connecteur {connector_id}"
+                    info = kwargs.get("info") or kwargs.get("vendor_error_code")
+                    detail = f"{label} en défaut ({new_error or status}{', ' + str(info) if info else ''})"
+                    notifications.notify("connector_fault", self.id, connector_id or None, detail=detail)
+                entry.updated_at = datetime.utcnow()
 
-            if connector_id != 0:
-                if status == "Available":
-                    AUTO_START_ATTEMPTED.discard((self.id, connector_id))
-                elif (
-                    status == "Preparing"
-                    and _auth_mode_value(charger) == "free"
-                    and (self.id, connector_id) not in AUTO_START_ATTEMPTED
-                ):
-                    has_active = db.query(Transaction).filter(
+                # Première arrivée sur Finishing : on vérifiera dans un instant que
+                # la borne a bien envoyé son StopTransaction (voir
+                # FINISHING_STOP_GRACE_S), sinon on clôt la transaction nous-mêmes.
+                check_finishing = connector_id != 0 and status == "Finishing" and old_status != "Finishing"
+
+                if connector_id == 0:
+                    charger.status = status
+
+                # Suivi du temps de charge EFFECTIF (voir commentaire sur
+                # Transaction.charging_seconds) : uniquement sur une vraie
+                # transition touchant "Charging", jamais sur un renvoi redondant du
+                # même statut (une borne peut resignaler périodiquement le même
+                # statut, ce qui ne doit pas réinitialiser charging_since).
+                if connector_id != 0 and status != old_status:
+                    active_txn = db.query(Transaction).filter(
                         Transaction.charger_id == self.id,
                         Transaction.connector_id == connector_id,
                         Transaction.status == "active",
-                    ).first() is not None
-                    from .scheduler import connector_should_charge_now
-                    allowed_now = connector_should_charge_now(db, charger, connector_id)
-                    if not has_active and allowed_now:
-                        AUTO_START_ATTEMPTED.add((self.id, connector_id))
-                        do_auto_start = True
+                    ).order_by(Transaction.id.desc()).first()
+                    if active_txn:
+                        now = datetime.utcnow()
+                        if status == "Charging":
+                            active_txn.charging_since = now
+                            notifications.notify_charge_started(active_txn)
+                        elif old_status == "Charging" and active_txn.charging_since:
+                            active_txn.charging_seconds = (active_txn.charging_seconds or 0.0) + (now - active_txn.charging_since).total_seconds()
+                            active_txn.charging_since = None
 
-            mode_value = charger.mode.value
-            display_name = charger.display_name
-            # Pilotage automatique de la luminosité : on ne déclenche un
-            # recalcul que si l'occupation GLOBALE de la borne (au moins un
-            # connecteur occupé, cf. _charger_occupied) vient de basculer, pas
-            # à chaque StatusNotification (ex. Preparing -> Charging reste
-            # "occupé" des deux côtés, aucune raison de repousser une valeur).
-            light_transition = False
-            if connector_id != 0:
-                other_rows = db.query(ConnectorStatus.status).filter(
-                    ConnectorStatus.charger_id == self.id,
-                    ConnectorStatus.connector_id != 0,
-                    ConnectorStatus.connector_id != connector_id,
-                ).all()
-                other_occupied = any(r[0] in OCCUPIED_CONNECTOR_STATUSES for r in other_rows)
-                occupied_before = other_occupied or (old_status in OCCUPIED_CONNECTOR_STATUSES)
-                occupied_after = other_occupied or (status in OCCUPIED_CONNECTOR_STATUSES)
-                light_transition = occupied_before != occupied_after
-            db.commit()
-        finally:
-            db.close()
+                # "Preparing" ne peut physiquement survenir que depuis un
+                # connecteur déjà libre (câble qu'on vient de brancher sur un
+                # connecteur au repos) : au même titre qu'"Available", c'est donc
+                # un signal fiable qu'une transaction encore marquée "active" ici
+                # est en réalité obsolète (ex. StopTransaction perdu lors d'une
+                # coupure réseau). Sans ce filet, une transaction fantôme peut
+                # rester ouverte des heures (observé en prod : 37h), et surtout
+                # bloque à tort la vérification has_active ci-dessous, empêchant
+                # le démarrage automatique d'une VRAIE nouvelle charge.
+                if status in ("Available", "Preparing") and connector_id != 0:
+                    stale = db.query(Transaction).filter(
+                        Transaction.charger_id == self.id,
+                        Transaction.connector_id == connector_id,
+                        Transaction.status == "active",
+                    ).first()
+                    if stale and _ev_disconnect_keeps_transaction(db, self.id):
+                        # La borne garde sa transaction ouverte malgré le véhicule
+                        # vu débranché : on ne clôt rien tout de suite (voir
+                        # EV_DISCONNECT_GRACE_S), la charge peut reprendre.
+                        if (self.id, connector_id) not in EV_DISCONNECT_PENDING:
+                            EV_DISCONNECT_PENDING.add((self.id, connector_id))
+                            ev_disconnect_txn_id = stale.id
+                        stale = None
+                    if stale:
+                        stale.stop_time = datetime.utcnow()
+                        if stale.meter_stop is None:
+                            stale.meter_stop = _last_register_wh(db, self.id, connector_id, stale.id, stale.meter_start)
+                        stale.status = "completed"
+                        stale.close_reason = "reconciled"
+                        if stale.start_time:
+                            closed_duration_min = round((stale.stop_time - stale.start_time).total_seconds() / 60, 1)
+                        db.flush()
+                        freeze_transaction_cost(db, stale)
+                        # Démarrage avorté (voir ABORTED_START_MAX_S) : le
+                        # StopTransaction de la borne suit dans quelques secondes
+                        # et la charge va être relancée. On ne publie donc pas
+                        # cette tentative à 0 Wh comme « dernière charge ».
+                        blip = (
+                            not stale.unauthorized
+                            and stale.start_time is not None
+                            and (stale.stop_time - stale.start_time).total_seconds() <= ABORTED_START_MAX_S
+                            and (stale.energy_wh or 0.0) <= ABORTED_START_MAX_WH
+                        )
+                        if blip:
+                            closed_duration_min = None
+                        else:
+                            notifications.notify_session_end(stale)
+                            last_energy_wh = stale.energy_wh
+                            last_cost = stale.cost
+                            last_vehicle_id = stale.vehicle_id
+
+                if connector_id != 0:
+                    if status == "Available":
+                        AUTO_START_ATTEMPTED.discard((self.id, connector_id))
+                    elif (
+                        status == "Preparing"
+                        and _auth_mode_value(charger) == "free"
+                        and (self.id, connector_id) not in AUTO_START_ATTEMPTED
+                    ):
+                        has_active = db.query(Transaction).filter(
+                            Transaction.charger_id == self.id,
+                            Transaction.connector_id == connector_id,
+                            Transaction.status == "active",
+                        ).first() is not None
+                        from .scheduler import connector_should_charge_now
+                        allowed_now = connector_should_charge_now(db, charger, connector_id)
+                        if not has_active and allowed_now:
+                            AUTO_START_ATTEMPTED.add((self.id, connector_id))
+                            do_auto_start = True
+
+                mode_value = charger.mode.value
+                display_name = charger.display_name
+                # Pilotage automatique de la luminosité : on ne déclenche un
+                # recalcul que si l'occupation GLOBALE de la borne (au moins un
+                # connecteur occupé, cf. _charger_occupied) vient de basculer, pas
+                # à chaque StatusNotification (ex. Preparing -> Charging reste
+                # "occupé" des deux côtés, aucune raison de repousser une valeur).
+                light_transition = False
+                if connector_id != 0:
+                    other_rows = db.query(ConnectorStatus.status).filter(
+                        ConnectorStatus.charger_id == self.id,
+                        ConnectorStatus.connector_id != 0,
+                        ConnectorStatus.connector_id != connector_id,
+                    ).all()
+                    other_occupied = any(r[0] in OCCUPIED_CONNECTOR_STATUSES for r in other_rows)
+                    occupied_before = other_occupied or (old_status in OCCUPIED_CONNECTOR_STATUSES)
+                    occupied_after = other_occupied or (status in OCCUPIED_CONNECTOR_STATUSES)
+                    light_transition = occupied_before != occupied_after
+                await commit_off_loop(db)
+            finally:
+                db.close()
 
         # SSE : changement de statut d'un connecteur
         sse_notify("connector_status", {
@@ -777,80 +781,81 @@ class LocalChargePoint(ChargePoint16):
         deferred_label = None
         vehicle_id_for_mqtt = None
         charger_label = None
-        try:
-            charger = db.query(Charger).filter(Charger.id == self.id).first()
-            charger_label = (charger.display_name if charger else None) or self.id
-            pending_vehicle_id = PENDING_REMOTE_STARTS.pop((self.id, connector_id), None)
+        async with db_writes():
+            try:
+                charger = db.query(Charger).filter(Charger.id == self.id).first()
+                charger_label = (charger.display_name if charger else None) or self.id
+                pending_vehicle_id = PENDING_REMOTE_STARTS.pop((self.id, connector_id), None)
 
-            # Non autorisé ne veut plus dire "ignoré" : une borne peut
-            # démarrer une charge locale (idTag par
-            # défaut) après un Blocked du serveur, sans qu'aucune trace ne le
-            # signale nulle part. Le serveur continue de répondre Blocked (il
-            # ne ment pas sur l'autorisation), mais crée et suit quand même la
-            # transaction comme n'importe quelle autre, avec un identifiant
-            # réel (jamais 0) pour que les MeterValues/StopTransaction qui
-            # suivront s'y rattachent normalement plutôt que de rester
-            # orphelins.
-            unauthorized = not _tag_is_authorized(db, charger, id_tag)
+                # Non autorisé ne veut plus dire "ignoré" : une borne peut
+                # démarrer une charge locale (idTag par
+                # défaut) après un Blocked du serveur, sans qu'aucune trace ne le
+                # signale nulle part. Le serveur continue de répondre Blocked (il
+                # ne ment pas sur l'autorisation), mais crée et suit quand même la
+                # transaction comme n'importe quelle autre, avec un identifiant
+                # réel (jamais 0) pour que les MeterValues/StopTransaction qui
+                # suivront s'y rattachent normalement plutôt que de rester
+                # orphelins.
+                unauthorized = not _tag_is_authorized(db, charger, id_tag)
 
-            vehicle = db.query(Vehicle).filter(Vehicle.id_tag == id_tag).first() if id_tag else None
-            if vehicle is None and pending_vehicle_id is not None:
-                vehicle = db.query(Vehicle).filter(Vehicle.id == pending_vehicle_id).first()
-            vehicle_id_for_mqtt = vehicle.id if vehicle else None
+                vehicle = db.query(Vehicle).filter(Vehicle.id_tag == id_tag).first() if id_tag else None
+                if vehicle is None and pending_vehicle_id is not None:
+                    vehicle = db.query(Vehicle).filter(Vehicle.id == pending_vehicle_id).first()
+                vehicle_id_for_mqtt = vehicle.id if vehicle else None
 
-            # Départ différé : on vérifie si la charge peut commencer maintenant
-            suspend_now = False
-            if charger and charger.mode == ChargerMode.local:
-                from .scheduler import connector_should_charge_now, _get_active_conditions
-                suspend_now = not connector_should_charge_now(db, charger, connector_id)
-                if suspend_now:
-                    # Trouver le libellé de la condition pour l'affichage UI
-                    conds = _get_active_conditions(db, charger, connector_id)
-                    for cond in conds:
-                        if cond.type.value == "start_after" and cond.time_value:
-                            deferred_label = f"Démarrage après {cond.time_value}"
-                            break
-                        elif cond.type.value == "off_peak":
-                            deferred_label = "Heures creuses"
-                            break
-                    if not deferred_label:
-                        deferred_label = "Charge différée"
+                # Départ différé : on vérifie si la charge peut commencer maintenant
+                suspend_now = False
+                if charger and charger.mode == ChargerMode.local:
+                    from .scheduler import connector_should_charge_now, _get_active_conditions
+                    suspend_now = not connector_should_charge_now(db, charger, connector_id)
+                    if suspend_now:
+                        # Trouver le libellé de la condition pour l'affichage UI
+                        conds = _get_active_conditions(db, charger, connector_id)
+                        for cond in conds:
+                            if cond.type.value == "start_after" and cond.time_value:
+                                deferred_label = f"Démarrage après {cond.time_value}"
+                                break
+                            elif cond.type.value == "off_peak":
+                                deferred_label = "Heures creuses"
+                                break
+                        if not deferred_label:
+                            deferred_label = "Charge différée"
 
-            txn = Transaction(
-                charger_id=self.id,
-                connector_id=connector_id,
-                id_tag=id_tag,
-                vehicle_id=vehicle.id if vehicle else None,
-                meter_start=meter_start,
-                # Date réelle du démarrage annoncée par la borne (et non
-                # l'heure de réception, décalée si la borne rejoue sa file).
-                start_time=_ocpp_ts(kwargs.get("timestamp")),
-                status="active",
-                unauthorized=unauthorized,
-                deferred_until=deferred_label if suspend_now else None,
-            )
-            db.add(txn)
-            db.flush()
-            # Relance d'un démarrage avorté (automatique ou manuelle) : la
-            # tentative précédente est fusionnée dans cette transaction.
-            retry_ctx = START_RETRIES.pop((self.id, connector_id), None)
-            if retry_ctx and not unauthorized \
-                    and (datetime.utcnow() - retry_ctx["at"]).total_seconds() <= START_RETRY_TTL_S:
-                prev = db.query(Transaction).filter(
-                    Transaction.id == retry_ctx["txn_id"],
-                    Transaction.charger_id == self.id,
-                    Transaction.connector_id == connector_id,
-                    Transaction.status == "completed",
-                ).first()
-                if _absorb_aborted_start(db, txn, prev):
-                    vehicle_id_for_mqtt = txn.vehicle_id
-                    logger.info("Borne %s connecteur %s : démarrage avorté (transaction %s) fusionné dans la transaction %s, %d tentatives",
-                                self.id, connector_id, retry_ctx["txn_id"], txn.id, txn.start_attempts)
-            db.commit()
-            db.refresh(txn)
-            txn_id = txn.id
-        finally:
-            db.close()
+                txn = Transaction(
+                    charger_id=self.id,
+                    connector_id=connector_id,
+                    id_tag=id_tag,
+                    vehicle_id=vehicle.id if vehicle else None,
+                    meter_start=meter_start,
+                    # Date réelle du démarrage annoncée par la borne (et non
+                    # l'heure de réception, décalée si la borne rejoue sa file).
+                    start_time=_ocpp_ts(kwargs.get("timestamp")),
+                    status="active",
+                    unauthorized=unauthorized,
+                    deferred_until=deferred_label if suspend_now else None,
+                )
+                db.add(txn)
+                db.flush()
+                # Relance d'un démarrage avorté (automatique ou manuelle) : la
+                # tentative précédente est fusionnée dans cette transaction.
+                retry_ctx = START_RETRIES.pop((self.id, connector_id), None)
+                if retry_ctx and not unauthorized \
+                        and (datetime.utcnow() - retry_ctx["at"]).total_seconds() <= START_RETRY_TTL_S:
+                    prev = db.query(Transaction).filter(
+                        Transaction.id == retry_ctx["txn_id"],
+                        Transaction.charger_id == self.id,
+                        Transaction.connector_id == connector_id,
+                        Transaction.status == "completed",
+                    ).first()
+                    if _absorb_aborted_start(db, txn, prev):
+                        vehicle_id_for_mqtt = txn.vehicle_id
+                        logger.info("Borne %s connecteur %s : démarrage avorté (transaction %s) fusionné dans la transaction %s, %d tentatives",
+                                    self.id, connector_id, retry_ctx["txn_id"], txn.id, txn.start_attempts)
+                await commit_off_loop(db)
+                db.refresh(txn)
+                txn_id = txn.id
+            finally:
+                db.close()
 
         await mqtt_bridge.publish_charge_control_state(self.id, connector_id, True)
         # Remise à zéro explicite des compteurs « de session » : sans ça, les
@@ -1060,75 +1065,76 @@ class LocalChargePoint(ChargePoint16):
         last_vehicle_id = None
         aborted_start = False   # démarrage avorté : fin de session non publiée
         retry = None            # relance automatique à lancer
-        try:
-            txn = db.query(Transaction).filter(Transaction.id == transaction_id).first()
-            if txn:
-                # Un arrêt rejoué pour une session déjà close par le serveur
-                # ne renotifie pas sa fin.
-                was_active = txn.status == "active"
-                connector_id = txn.connector_id
-                txn.meter_stop = meter_stop
-                # Date réelle de l'arrêt annoncée par la borne (voir _ocpp_ts) ;
-                # jamais antérieure au début de la session (une transaction
-                # créée avant ce correctif peut porter l'heure de réception).
-                txn.stop_time = _ocpp_ts(kwargs.get("timestamp"))
-                if txn.start_time and txn.stop_time < txn.start_time:
-                    txn.stop_time = txn.start_time
-                txn.status = "completed"
-                txn.close_reason = None  # vrai arrêt reçu : données de fin fiables
-                txn.deferred_until = None
-                # Filet de sécurité : si un StopTransaction arrive alors que le
-                # connecteur était encore signalé "Charging" (pas de transition
-                # StatusNotification intermédiaire vue avant l'arrêt), on clôt
-                # quand même la période de charge en cours au lieu de la perdre.
-                if txn.charging_since:
-                    # max(0, ...) : avec un stop_time rejoué, charging_since
-                    # (posé à l'heure de réception) peut lui être postérieur.
-                    txn.charging_seconds = (txn.charging_seconds or 0.0) + max(0.0, (txn.stop_time - txn.charging_since).total_seconds())
-                    txn.charging_since = None
-                if txn.start_time:
-                    duration_min = round((txn.stop_time - txn.start_time).total_seconds() / 60, 1)
-                db.flush()
-                freeze_transaction_cost(db, txn)
-                last_energy_wh = txn.energy_wh
-                last_cost = txn.cost
-                last_vehicle_id = txn.vehicle_id
-                # Démarrage avorté (voir ABORTED_START_MAX_S) : la charge va
-                # être relancée et cette tentative fusionnée dans la suivante.
-                if connector_id is not None and _is_aborted_start(txn, kwargs.get("reason")):
-                    aborted_start = True
-                    key = (self.id, connector_id)
-                    newer = db.query(Transaction).filter(
-                        Transaction.charger_id == self.id,
-                        Transaction.connector_id == connector_id,
-                        Transaction.status == "active",
-                        Transaction.id > txn.id,
-                    ).order_by(Transaction.id.desc()).first()
-                    if newer is not None and not newer.unauthorized:
-                        # La charge a déjà été relancée (démarrage automatique
-                        # ou relance manuelle arrivée avant cet arrêt).
-                        aborted_id = txn.id
-                        _absorb_aborted_start(db, newer, txn)
-                        logger.info("Borne %s connecteur %s : démarrage avorté (transaction %s) fusionné dans la transaction %s déjà relancée",
-                                    self.id, connector_id, aborted_id, newer.id)
-                    else:
-                        START_RETRIES[key] = {"txn_id": txn.id, "at": datetime.utcnow()}
-                        attempts = txn.start_attempts or 1
-                        max_retries = start_retry_max(db)
-                        if attempts <= max_retries:
-                            retry = {"txn_id": txn.id, "id_tag": txn.id_tag,
-                                     "vehicle_id": txn.vehicle_id, "attempt": attempts,
-                                     "max": max_retries}
+        async with db_writes():
+            try:
+                txn = db.query(Transaction).filter(Transaction.id == transaction_id).first()
+                if txn:
+                    # Un arrêt rejoué pour une session déjà close par le serveur
+                    # ne renotifie pas sa fin.
+                    was_active = txn.status == "active"
+                    connector_id = txn.connector_id
+                    txn.meter_stop = meter_stop
+                    # Date réelle de l'arrêt annoncée par la borne (voir _ocpp_ts) ;
+                    # jamais antérieure au début de la session (une transaction
+                    # créée avant ce correctif peut porter l'heure de réception).
+                    txn.stop_time = _ocpp_ts(kwargs.get("timestamp"))
+                    if txn.start_time and txn.stop_time < txn.start_time:
+                        txn.stop_time = txn.start_time
+                    txn.status = "completed"
+                    txn.close_reason = None  # vrai arrêt reçu : données de fin fiables
+                    txn.deferred_until = None
+                    # Filet de sécurité : si un StopTransaction arrive alors que le
+                    # connecteur était encore signalé "Charging" (pas de transition
+                    # StatusNotification intermédiaire vue avant l'arrêt), on clôt
+                    # quand même la période de charge en cours au lieu de la perdre.
+                    if txn.charging_since:
+                        # max(0, ...) : avec un stop_time rejoué, charging_since
+                        # (posé à l'heure de réception) peut lui être postérieur.
+                        txn.charging_seconds = (txn.charging_seconds or 0.0) + max(0.0, (txn.stop_time - txn.charging_since).total_seconds())
+                        txn.charging_since = None
+                    if txn.start_time:
+                        duration_min = round((txn.stop_time - txn.start_time).total_seconds() / 60, 1)
+                    db.flush()
+                    freeze_transaction_cost(db, txn)
+                    last_energy_wh = txn.energy_wh
+                    last_cost = txn.cost
+                    last_vehicle_id = txn.vehicle_id
+                    # Démarrage avorté (voir ABORTED_START_MAX_S) : la charge va
+                    # être relancée et cette tentative fusionnée dans la suivante.
+                    if connector_id is not None and _is_aborted_start(txn, kwargs.get("reason")):
+                        aborted_start = True
+                        key = (self.id, connector_id)
+                        newer = db.query(Transaction).filter(
+                            Transaction.charger_id == self.id,
+                            Transaction.connector_id == connector_id,
+                            Transaction.status == "active",
+                            Transaction.id > txn.id,
+                        ).order_by(Transaction.id.desc()).first()
+                        if newer is not None and not newer.unauthorized:
+                            # La charge a déjà été relancée (démarrage automatique
+                            # ou relance manuelle arrivée avant cet arrêt).
+                            aborted_id = txn.id
+                            _absorb_aborted_start(db, newer, txn)
+                            logger.info("Borne %s connecteur %s : démarrage avorté (transaction %s) fusionné dans la transaction %s déjà relancée",
+                                        self.id, connector_id, aborted_id, newer.id)
                         else:
-                            aborted_start = False  # plus de relance : fin de session ordinaire
-                if was_active and not aborted_start:
-                    cap = _is_aborted_start(txn, kwargs.get("reason"))
-                    notifications.notify_session_end(
-                        txn, kwargs.get("reason"), interrupted=cap,
-                        reason_label="la borne a coupé la charge au démarrage, relances épuisées" if cap else None)
-                db.commit()
-        finally:
-            db.close()
+                            START_RETRIES[key] = {"txn_id": txn.id, "at": datetime.utcnow()}
+                            attempts = txn.start_attempts or 1
+                            max_retries = start_retry_max(db)
+                            if attempts <= max_retries:
+                                retry = {"txn_id": txn.id, "id_tag": txn.id_tag,
+                                         "vehicle_id": txn.vehicle_id, "attempt": attempts,
+                                         "max": max_retries}
+                            else:
+                                aborted_start = False  # plus de relance : fin de session ordinaire
+                    if was_active and not aborted_start:
+                        cap = _is_aborted_start(txn, kwargs.get("reason"))
+                        notifications.notify_session_end(
+                            txn, kwargs.get("reason"), interrupted=cap,
+                            reason_label="la borne a coupé la charge au démarrage, relances épuisées" if cap else None)
+                    await commit_off_loop(db)
+            finally:
+                db.close()
 
         if connector_id is not None:
             await mqtt_bridge.publish_charge_control_state(self.id, connector_id, False)
@@ -1183,159 +1189,160 @@ class LocalChargePoint(ChargePoint16):
         late_hit = False
         mqtt_updates = {}
         vehicle_id_for_mqtt = None
-        try:
-            # Le transaction_id reçu est l'identifiant OCPP interne de la borne,
-            # pas notre id SQLite. On résout notre transaction active sur ce connecteur.
-            our_txn = db.query(Transaction).filter(
-                Transaction.charger_id == self.id,
-                Transaction.connector_id == connector_id,
-                Transaction.status == "active",
-            ).order_by(Transaction.id.desc()).first()
-            # Le transactionId annoncé par la borne doit correspondre à notre id
-            # interne (celui qu'on lui a nous-mêmes renvoyé à l'acceptation du
-            # StartTransaction). Une borne peut rejouer un backlog de relevés
-            # bufferisés avec un ancien/autre transactionId (souvent 0) : observé
-            # en prod, une Schneider a rejoué 5 jours de relevés bufferisés en
-            # pleine session réelle, ce qui écrasait régulièrement la progression
-            # d'énergie de la vraie session avec une valeur figée proche du
-            # relevé de départ (delta retombant à 0 à chaque relevé rejoué). On
-            # ignore ces relevés pour la session active (mais on les stocke quand
-            # même, juste sans les y rattacher, pour ne rien perdre du
-            # diagnostic) ; ne casse pas la compatibilité avec les bornes qui
-            # n'envoient pas transactionId du tout (nos simulateurs par exemple).
-            if our_txn is not None and transaction_id is not None and transaction_id != our_txn.id:
-                our_txn = None
-            # Relevés rejoués APRÈS la clôture de leur transaction (clôturée par
-            # le serveur faute de StopTransaction, file de la borne bloquée,
-            # voir queue_watch) : on les rattache à cette transaction, au lieu
-            # de les laisser orphelins, pour que l'énergie et le coût soient
-            # recalculés avec les vraies mesures. Gardes : même borne, même
-            # connecteur, transactionId identique à NOTRE id, et date du relevé
-            # dans la fenêtre de la session (marge de compute_session_cost).
-            if our_txn is None and transaction_id is not None:
-                late_txn = db.query(Transaction).filter(
-                    Transaction.id == transaction_id,
+        async with db_writes():
+            try:
+                # Le transaction_id reçu est l'identifiant OCPP interne de la borne,
+                # pas notre id SQLite. On résout notre transaction active sur ce connecteur.
+                our_txn = db.query(Transaction).filter(
                     Transaction.charger_id == self.id,
                     Transaction.connector_id == connector_id,
-                    Transaction.status == "completed",
-                    Transaction.is_external.is_(False),
-                ).first()
-            our_txn_id = our_txn.id if our_txn else None
-            vehicle_id_for_mqtt = our_txn.vehicle_id if our_txn else None
+                    Transaction.status == "active",
+                ).order_by(Transaction.id.desc()).first()
+                # Le transactionId annoncé par la borne doit correspondre à notre id
+                # interne (celui qu'on lui a nous-mêmes renvoyé à l'acceptation du
+                # StartTransaction). Une borne peut rejouer un backlog de relevés
+                # bufferisés avec un ancien/autre transactionId (souvent 0) : observé
+                # en prod, une Schneider a rejoué 5 jours de relevés bufferisés en
+                # pleine session réelle, ce qui écrasait régulièrement la progression
+                # d'énergie de la vraie session avec une valeur figée proche du
+                # relevé de départ (delta retombant à 0 à chaque relevé rejoué). On
+                # ignore ces relevés pour la session active (mais on les stocke quand
+                # même, juste sans les y rattacher, pour ne rien perdre du
+                # diagnostic) ; ne casse pas la compatibilité avec les bornes qui
+                # n'envoient pas transactionId du tout (nos simulateurs par exemple).
+                if our_txn is not None and transaction_id is not None and transaction_id != our_txn.id:
+                    our_txn = None
+                # Relevés rejoués APRÈS la clôture de leur transaction (clôturée par
+                # le serveur faute de StopTransaction, file de la borne bloquée,
+                # voir queue_watch) : on les rattache à cette transaction, au lieu
+                # de les laisser orphelins, pour que l'énergie et le coût soient
+                # recalculés avec les vraies mesures. Gardes : même borne, même
+                # connecteur, transactionId identique à NOTRE id, et date du relevé
+                # dans la fenêtre de la session (marge de compute_session_cost).
+                if our_txn is None and transaction_id is not None:
+                    late_txn = db.query(Transaction).filter(
+                        Transaction.id == transaction_id,
+                        Transaction.charger_id == self.id,
+                        Transaction.connector_id == connector_id,
+                        Transaction.status == "completed",
+                        Transaction.is_external.is_(False),
+                    ).first()
+                our_txn_id = our_txn.id if our_txn else None
+                vehicle_id_for_mqtt = our_txn.vehicle_id if our_txn else None
 
-            latest_register_wh = None
-            latest_mv_ts = None
-            last_offered_a = None
-            for mv in meter_value:
-                # Date réelle du relevé annoncée par la borne (voir _ocpp_ts) :
-                # une file rejouée après coupure ne doit pas être datée de
-                # l'heure de réception. Garde-fou : pour un relevé rattaché à
-                # la session active, une date antérieure à son début (horloge de
-                # borne déréglée) ne peut pas être authentique ; on retombe
-                # alors sur l'heure de réception pour ne pas sortir ce relevé
-                # de la fenêtre de calcul d'énergie et de coût.
-                mv_ts = _ocpp_ts(mv.get("timestamp"))
-                if our_txn is not None and our_txn.start_time and mv_ts < our_txn.start_time - timedelta(minutes=1):
-                    mv_ts = datetime.utcnow()
-                row_txn_id = our_txn_id
-                if latest_mv_ts is None or mv_ts > latest_mv_ts:
-                    latest_mv_ts = mv_ts
-                if late_txn is not None and late_txn.start_time and mv_ts >= late_txn.start_time - timedelta(minutes=1) \
-                        and mv_ts <= (late_txn.stop_time or datetime.utcnow()) + timedelta(minutes=10):
-                    row_txn_id = late_txn.id
-                    late_hit = True
-                for sv in mv.get("sampled_value", []):
+                latest_register_wh = None
+                latest_mv_ts = None
+                last_offered_a = None
+                for mv in meter_value:
+                    # Date réelle du relevé annoncée par la borne (voir _ocpp_ts) :
+                    # une file rejouée après coupure ne doit pas être datée de
+                    # l'heure de réception. Garde-fou : pour un relevé rattaché à
+                    # la session active, une date antérieure à son début (horloge de
+                    # borne déréglée) ne peut pas être authentique ; on retombe
+                    # alors sur l'heure de réception pour ne pas sortir ce relevé
+                    # de la fenêtre de calcul d'énergie et de coût.
+                    mv_ts = _ocpp_ts(mv.get("timestamp"))
+                    if our_txn is not None and our_txn.start_time and mv_ts < our_txn.start_time - timedelta(minutes=1):
+                        mv_ts = datetime.utcnow()
+                    row_txn_id = our_txn_id
+                    if latest_mv_ts is None or mv_ts > latest_mv_ts:
+                        latest_mv_ts = mv_ts
+                    if late_txn is not None and late_txn.start_time and mv_ts >= late_txn.start_time - timedelta(minutes=1) \
+                            and mv_ts <= (late_txn.stop_time or datetime.utcnow()) + timedelta(minutes=10):
+                        row_txn_id = late_txn.id
+                        late_hit = True
+                    for sv in mv.get("sampled_value", []):
+                        try:
+                            value = float(sv.get("value"))
+                        except (TypeError, ValueError):
+                            continue
+                        measurand = sv.get("measurand", "Energy.Active.Import.Register")
+                        unit = sv.get("unit")
+                        stored_value = value
+                        if measurand == "Energy.Active.Import.Register":
+                            if unit and unit.lower() in ("kwh", "kw·h", "kw-h"):
+                                stored_value = value * 1000.0
+                                unit = "Wh"
+                        db.add(MeterValue(
+                            charger_id=self.id,
+                            transaction_id=row_txn_id,
+                            connector_id=connector_id,
+                            timestamp=mv_ts,
+                            measurand=measurand,
+                            value=stored_value,
+                            unit=unit,
+                        ))
+                        if measurand == "Current.Offered":
+                            last_offered_a = value
+                        if measurand == "Power.Active.Import":
+                            mqtt_updates["power_w"] = value
+                        elif measurand == "Current.Import":
+                            mqtt_updates["current_a"] = value
+                        elif measurand == "Voltage":
+                            mqtt_updates["voltage_v"] = value
+                        elif measurand == "Energy.Active.Import.Register":
+                            mqtt_updates["energy_wh"] = stored_value
+                            latest_register_wh = stored_value
+
+                if our_txn:
+                    if our_txn.start_time:
+                        elapsed_min = (datetime.utcnow() - our_txn.start_time).total_seconds() / 60
+                        mqtt_updates["session_duration_min"] = round(elapsed_min, 1)
+                    # Énergie de la SEULE session en cours (à ne pas confondre avec
+                    # energy_wh, le registre à vie) : registre actuel moins le
+                    # relevé de départ de cette transaction.
+                    if latest_register_wh is not None and our_txn.meter_start is not None:
+                        mqtt_updates["session_energy_wh"] = max(0.0, latest_register_wh - our_txn.meter_start)
+                    # Coût en direct de la session en cours : même logique que le
+                    # coût final (compute_session_cost), avec ignore_meter_stop=True
+                    # puisque la session n'est pas terminée. db.flush() d'abord pour
+                    # que les MeterValues qu'on vient d'ajouter soient visibles à
+                    # la requête qui suit, sans attendre le commit.
                     try:
-                        value = float(sv.get("value"))
-                    except (TypeError, ValueError):
-                        continue
-                    measurand = sv.get("measurand", "Energy.Active.Import.Register")
-                    unit = sv.get("unit")
-                    stored_value = value
-                    if measurand == "Energy.Active.Import.Register":
-                        if unit and unit.lower() in ("kwh", "kw·h", "kw-h"):
-                            stored_value = value * 1000.0
-                            unit = "Wh"
-                    db.add(MeterValue(
-                        charger_id=self.id,
-                        transaction_id=row_txn_id,
-                        connector_id=connector_id,
-                        timestamp=mv_ts,
-                        measurand=measurand,
-                        value=stored_value,
-                        unit=unit,
-                    ))
-                    if measurand == "Current.Offered":
-                        last_offered_a = value
-                    if measurand == "Power.Active.Import":
-                        mqtt_updates["power_w"] = value
-                    elif measurand == "Current.Import":
-                        mqtt_updates["current_a"] = value
-                    elif measurand == "Voltage":
-                        mqtt_updates["voltage_v"] = value
-                    elif measurand == "Energy.Active.Import.Register":
-                        mqtt_updates["energy_wh"] = stored_value
-                        latest_register_wh = stored_value
+                        db.flush()
+                        charger = db.query(Charger).filter(Charger.id == self.id).first()
+                        plan = resolve_plan_for_charger(db, charger)
+                        mv_rows = db.query(MeterValue).filter(
+                            MeterValue.transaction_id == our_txn.id,
+                            MeterValue.charger_id == self.id,
+                            MeterValue.connector_id == connector_id,
+                        ).all()
+                        result = compute_session_cost(our_txn, mv_rows, plan, ignore_meter_stop=True)
+                        if result["cost"] is not None:
+                            mqtt_updates["session_cost"] = result["cost"]
+                    except Exception:
+                        logger.debug("Calcul du coût en direct échoué pour %s/%s", self.id, connector_id, exc_info=True)
 
-            if our_txn:
-                if our_txn.start_time:
-                    elapsed_min = (datetime.utcnow() - our_txn.start_time).total_seconds() / 60
-                    mqtt_updates["session_duration_min"] = round(elapsed_min, 1)
-                # Énergie de la SEULE session en cours (à ne pas confondre avec
-                # energy_wh, le registre à vie) : registre actuel moins le
-                # relevé de départ de cette transaction.
-                if latest_register_wh is not None and our_txn.meter_start is not None:
-                    mqtt_updates["session_energy_wh"] = max(0.0, latest_register_wh - our_txn.meter_start)
-                # Coût en direct de la session en cours : même logique que le
-                # coût final (compute_session_cost), avec ignore_meter_stop=True
-                # puisque la session n'est pas terminée. db.flush() d'abord pour
-                # que les MeterValues qu'on vient d'ajouter soient visibles à
-                # la requête qui suit, sans attendre le commit.
-                try:
-                    db.flush()
-                    charger = db.query(Charger).filter(Charger.id == self.id).first()
-                    plan = resolve_plan_for_charger(db, charger)
-                    mv_rows = db.query(MeterValue).filter(
-                        MeterValue.transaction_id == our_txn.id,
-                        MeterValue.charger_id == self.id,
-                        MeterValue.connector_id == connector_id,
-                    ).all()
-                    result = compute_session_cost(our_txn, mv_rows, plan, ignore_meter_stop=True)
-                    if result["cost"] is not None:
-                        mqtt_updates["session_cost"] = result["cost"]
-                except Exception:
-                    logger.debug("Calcul du coût en direct échoué pour %s/%s", self.id, connector_id, exc_info=True)
+                    # Fin de charge (le véhicule ne consomme plus) ou charge lancée
+                    # sans consommation : voir notifications.evaluate_charge_progress.
+                    try:
+                        from .scheduler import connector_should_charge_now
+                        charger = db.query(Charger).filter(Charger.id == self.id).first()
+                        should = connector_should_charge_now(db, charger, connector_id) if charger else True
+                        notifications.evaluate_charge_progress(
+                            db, our_txn, latest_mv_ts, mqtt_updates.get("current_a"), last_offered_a,
+                            mqtt_updates.get("power_w"), mqtt_updates.get("session_energy_wh"),
+                            mqtt_updates.get("session_cost"), should)
+                    except Exception:
+                        logger.debug("Suivi de fin de charge échoué pour %s/%s", self.id, connector_id, exc_info=True)
 
-                # Fin de charge (le véhicule ne consomme plus) ou charge lancée
-                # sans consommation : voir notifications.evaluate_charge_progress.
-                try:
-                    from .scheduler import connector_should_charge_now
-                    charger = db.query(Charger).filter(Charger.id == self.id).first()
-                    should = connector_should_charge_now(db, charger, connector_id) if charger else True
-                    notifications.evaluate_charge_progress(
-                        db, our_txn, latest_mv_ts, mqtt_updates.get("current_a"), last_offered_a,
-                        mqtt_updates.get("power_w"), mqtt_updates.get("session_energy_wh"),
-                        mqtt_updates.get("session_cost"), should)
-                except Exception:
-                    logger.debug("Suivi de fin de charge échoué pour %s/%s", self.id, connector_id, exc_info=True)
+                if not our_txn:
+                    # Hors session, la borne remonte une tension résiduelle de
+                    # quelques volts : ce n'est pas une mesure utile côté HA.
+                    mqtt_updates.pop("voltage_v", None)
 
-            if not our_txn:
-                # Hors session, la borne remonte une tension résiduelle de
-                # quelques volts : ce n'est pas une mesure utile côté HA.
-                mqtt_updates.pop("voltage_v", None)
+                if late_hit and late_txn is not None:
+                    try:
+                        db.flush()
+                        freeze_transaction_cost(db, late_txn)
+                        logger.info("Borne %s : relevés tardifs rattachés à la transaction %s (énergie %.0f Wh, coût %s)",
+                                    self.id, late_txn.id, late_txn.energy_wh or 0, late_txn.cost)
+                    except Exception:
+                        logger.debug("Recalcul de la transaction %s après relevés tardifs échoué", late_txn.id, exc_info=True)
 
-            if late_hit and late_txn is not None:
-                try:
-                    db.flush()
-                    freeze_transaction_cost(db, late_txn)
-                    logger.info("Borne %s : relevés tardifs rattachés à la transaction %s (énergie %.0f Wh, coût %s)",
-                                self.id, late_txn.id, late_txn.energy_wh or 0, late_txn.cost)
-                except Exception:
-                    logger.debug("Recalcul de la transaction %s après relevés tardifs échoué", late_txn.id, exc_info=True)
-
-            db.commit()
-        finally:
-            db.close()
+                await commit_off_loop(db)
+            finally:
+                db.close()
 
         if mqtt_updates and connector_id:
             await mqtt_bridge.publish_connector_state(self.id, connector_id, **mqtt_updates)
@@ -1384,18 +1391,19 @@ class LocalChargePoint(ChargePoint16):
     async def fetch_configuration(self):
         response = await self.call(call.GetConfiguration())
         db = self._db()
-        try:
-            db.query(ConfigurationKey).filter(ConfigurationKey.charger_id == self.id).delete()
-            for item in response.configuration_key or []:
-                db.add(ConfigurationKey(
-                    charger_id=self.id,
-                    key=item["key"],
-                    value=item.get("value"),
-                    readonly=item.get("readonly", False),
-                ))
-            db.commit()
-        finally:
-            db.close()
+        async with db_writes():
+            try:
+                db.query(ConfigurationKey).filter(ConfigurationKey.charger_id == self.id).delete()
+                for item in response.configuration_key or []:
+                    db.add(ConfigurationKey(
+                        charger_id=self.id,
+                        key=item["key"],
+                        value=item.get("value"),
+                        readonly=item.get("readonly", False),
+                    ))
+                await commit_off_loop(db)
+            finally:
+                db.close()
         return response.configuration_key
 
     async def push_configuration(self, key: str, value: str):
@@ -1410,36 +1418,37 @@ class LocalChargePoint(ChargePoint16):
         accepted_like = response.status in (ConfigurationStatus.accepted, ConfigurationStatus.reboot_required)
         if accepted_like or key == "LightIntensity":
             db = self._db()
-            try:
-                if accepted_like:
-                    entry = db.query(ConfigurationKey).filter(
-                        ConfigurationKey.charger_id == self.id,
-                        ConfigurationKey.key == key,
-                    ).first()
-                    if entry:
-                        entry.value = value
-                if key == "LightIntensity":
-                    charger = db.query(Charger).filter(Charger.id == self.id).first()
-                    if charger:
-                        # Apprentissage passif : la première fois qu'un essai à 0
-                        # (manuel ou automatique) obtient une réponse définitive,
-                        # on mémorise si cette borne accepte l'extinction totale.
-                        # Sert de plancher à la réduction nocturne.
-                        if value == "0":
-                            charger.light_zero_supported = accepted_like
-                        # La "dernière valeur fixe utilisée" ne doit suivre que
-                        # les poussées MANUELLES (mode fixed) : en mode auto,
-                        # push_configuration est appelé par apply_light_intensity
-                        # avec la valeur calculée (occupation/nuit), pas un choix
-                        # utilisateur à mémoriser comme réglage fixe.
-                        if accepted_like and (charger.light_mode or "fixed") != "auto":
-                            try:
-                                charger.light_fixed_value = int(value)
-                            except ValueError:
-                                pass
-                db.commit()
-            finally:
-                db.close()
+            async with db_writes():
+                try:
+                    if accepted_like:
+                        entry = db.query(ConfigurationKey).filter(
+                            ConfigurationKey.charger_id == self.id,
+                            ConfigurationKey.key == key,
+                        ).first()
+                        if entry:
+                            entry.value = value
+                    if key == "LightIntensity":
+                        charger = db.query(Charger).filter(Charger.id == self.id).first()
+                        if charger:
+                            # Apprentissage passif : la première fois qu'un essai à 0
+                            # (manuel ou automatique) obtient une réponse définitive,
+                            # on mémorise si cette borne accepte l'extinction totale.
+                            # Sert de plancher à la réduction nocturne.
+                            if value == "0":
+                                charger.light_zero_supported = accepted_like
+                            # La "dernière valeur fixe utilisée" ne doit suivre que
+                            # les poussées MANUELLES (mode fixed) : en mode auto,
+                            # push_configuration est appelé par apply_light_intensity
+                            # avec la valeur calculée (occupation/nuit), pas un choix
+                            # utilisateur à mémoriser comme réglage fixe.
+                            if accepted_like and (charger.light_mode or "fixed") != "auto":
+                                try:
+                                    charger.light_fixed_value = int(value)
+                                except ValueError:
+                                    pass
+                    await commit_off_loop(db)
+                finally:
+                    db.close()
         if response.status == ConfigurationStatus.reboot_required:
             PENDING_REBOOT_KEYS.setdefault(self.id, {})[key] = datetime.utcnow()
         else:
@@ -1512,15 +1521,16 @@ class LocalChargePoint(ChargePoint16):
         complète (spec OCPP 1.6) ; on l'incrémente et le persiste sur la borne
         à chaque appel plutôt que de recalculer un delta."""
         db = self._db()
-        try:
-            charger = db.query(Charger).filter(Charger.id == self.id).first()
-            if not charger:
-                return None
-            charger.local_list_version = (charger.local_list_version or 0) + 1
-            version = charger.local_list_version
-            db.commit()
-        finally:
-            db.close()
+        async with db_writes():
+            try:
+                charger = db.query(Charger).filter(Charger.id == self.id).first()
+                if not charger:
+                    return None
+                charger.local_list_version = (charger.local_list_version or 0) + 1
+                version = charger.local_list_version
+                await commit_off_loop(db)
+            finally:
+                db.close()
         entries = [{"id_tag": tag, "id_tag_info": {"status": "Accepted"}} for tag in id_tags]
         ocpp_logs.record(self.id, "out", "SendLocalList",
                          summary=f"{len(entries)} tag(s), version {version}",
