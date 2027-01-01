@@ -15,3 +15,5 @@ OCPP-Server : fichier translations/fr.yaml
 Brightspace-Agenda : repère de la branche dev
 MCP-Gateway : repère de la branche dev
 OCPP-Server : repère de la branche dev
+MCP-Gateway : stage experimental pour une bêta, et elle seule
+OCPP-Server : stage experimental pour une bêta, et elle seule
