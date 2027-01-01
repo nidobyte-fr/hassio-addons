@@ -1,4 +1,4 @@
-name: "NidoReplay"
+name: "NidoReplay (bêta)"
 version: "0.4.5"
 slug: "nidoreplay"
 image: "ghcr.io/nidobyte-fr/nidoreplay"
@@ -18,7 +18,7 @@ boot: auto
 ingress: true
 ingress_port: 8099
 panel_icon: mdi:television-play
-panel_title: "NidoReplay"
+panel_title: "NidoReplay (bêta)"
 ports:
   8099/tcp: null
 ports_description:

@@ -2,8 +2,9 @@ name: Copie vers Docker Hub
 
 # Recopie sur Docker Hub une image déjà publiée sur GHCR, sans la reconstruire :
 # le contenu est identique aux deux adresses. Appelé par les workflows de build.
-# Seulement depuis main, réservée aux versions stables : étiquettes <version> et
-# latest. Depuis dev, rien n'est copié.
+# Seulement depuis main : étiquette <version>, et beta pour une bêta, latest pour
+# une stable. Sous 1.0.0, la bêta prend les deux : l'app n'a pas encore de stable.
+# Depuis dev, rien n'est copié.
 # Sans les secrets DOCKERHUB_USERNAME et DOCKERHUB_TOKEN, ne fait rien.
 
 on:
@@ -48,6 +49,12 @@ jobs:
           fi
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GH_ACTOR" --password-stdin
           echo "$HUB_TOKEN" | docker login docker.io -u "$HUB_USER" --password-stdin
-          docker buildx imagetools create \
-            --tag "${TARGET}:${VERSION}" --tag "${TARGET}:latest" "${SOURCE}:${VERSION}"
-          docker buildx imagetools inspect "${TARGET}:latest"
+          case "$VERSION" in
+            0.*) moving="latest beta" ;;
+            *-beta.*) moving=beta ;;
+            *) moving=latest ;;
+          esac
+          tags=(--tag "${TARGET}:${VERSION}")
+          for tag in $moving; do tags+=(--tag "${TARGET}:${tag}"); done
+          docker buildx imagetools create "${tags[@]}" "${SOURCE}:${VERSION}"
+          docker buildx imagetools inspect "${TARGET}:${VERSION}"
