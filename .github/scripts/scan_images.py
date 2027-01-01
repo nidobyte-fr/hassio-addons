@@ -47,7 +47,8 @@ def summarize(report: dict) -> dict:
 
 
 def scan(image: str) -> dict:
-    return summarize(json.loads(run("trivy", "image", "--quiet", "--scanners", "vuln", "--severity", "HIGH,CRITICAL",
+    # Cache en mémoire : celui sur disque n'accepte qu'une analyse à la fois.
+    return summarize(json.loads(run("trivy", "image", "--quiet", "--skip-db-update", "--cache-backend", "memory", "--scanners", "vuln", "--severity", "HIGH,CRITICAL",
                                     "--ignore-unfixed", "--format", "json", "--timeout", "10m", image)))
 
 
