@@ -21,6 +21,8 @@ import traceback
 
 from sqlalchemy import event
 
+from . import off_loop
+
 logger = logging.getLogger("ocpp-server")
 
 # Gel au-delà duquel la pile de la boucle est écrite dans les logs.
@@ -87,7 +89,12 @@ def _after_execute(conn, cursor, statement, parameters, context, executemany):
     elapsed = time.monotonic() - starts.pop()
     if elapsed >= SLOW_QUERY_WARN_S:
         thread = threading.current_thread()
-        where = "boucle asyncio" if thread.ident == _loop_thread_id else f"thread {thread.name}"
+        if off_loop.active():
+            where = "hors de la boucle, serveur non gelé"
+        elif thread.ident == _loop_thread_id:
+            where = "boucle asyncio"
+        else:
+            where = f"thread {thread.name}"
         logger.warning("Requête SQLite lente : %.2f s (%s) : %s",
                        elapsed, where, " ".join(str(statement).split())[:300])
 

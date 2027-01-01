@@ -13,6 +13,7 @@ from ocpp.v16.enums import (
 )
 
 from .db import SessionLocal, db_writes, commit_off_loop
+from .off_loop import spawn
 from .models import Charger, ChargerMode, Transaction, MeterValue, ConfigurationKey, ConnectorStatus, Vehicle, VehicleCharger, AppSetting
 from .pricing import freeze_transaction_cost, compute_session_cost, resolve_plan_for_charger
 from . import mqtt_bridge
@@ -476,13 +477,13 @@ class LocalChargePoint(ChargePoint16):
             finally:
                 db.close()
 
-        asyncio.create_task(self._detect_smart_charging())
+        spawn(self._detect_smart_charging)
         # Reconnexion = bon moment pour resynchroniser la luminosité en mode
         # auto (le réglage aurait pu dériver pendant la coupure), et pour
         # repousser la liste d'autorisation locale (la borne redémarre sa
         # mémoire de cette liste à chaque reboot selon certains firmwares).
-        asyncio.create_task(self.apply_light_intensity())
-        asyncio.create_task(sync_local_auth_list(self.id))
+        spawn(self.apply_light_intensity)
+        spawn(sync_local_auth_list, self.id)
         # SSE : la borne vient de (re)connecter
         sse_notify("charger_connected", {"charger_id": self.id})
 
@@ -757,16 +758,16 @@ class LocalChargePoint(ChargePoint16):
                 await mqtt_bridge.publish_vehicle_last_charge(last_vehicle_id)
 
         if do_auto_start:
-            asyncio.create_task(self._auto_start(connector_id))
+            spawn(self._auto_start, connector_id)
 
         if check_finishing:
-            asyncio.create_task(self._close_if_no_stop_after_finishing(connector_id, datetime.utcnow()))
+            spawn(self._close_if_no_stop_after_finishing, connector_id, datetime.utcnow())
 
         if ev_disconnect_txn_id is not None:
-            asyncio.create_task(self._reconcile_after_ev_disconnect(connector_id, ev_disconnect_txn_id))
+            spawn(self._reconcile_after_ev_disconnect, connector_id, ev_disconnect_txn_id)
 
         if light_transition:
-            asyncio.create_task(self.apply_light_intensity())
+            spawn(self.apply_light_intensity)
 
         return call_result.StatusNotification()
 
@@ -886,7 +887,7 @@ class LocalChargePoint(ChargePoint16):
         await mqtt_bridge.publish_vehicle_select(self.id, connector_id)
 
         if suspend_now:
-            asyncio.create_task(self._suspend_for_schedule(connector_id))
+            spawn(self._suspend_for_schedule, connector_id)
 
         if unauthorized:
             notifications.notify("unauthorized_charge", self.id, connector_id, id_tag=id_tag)
@@ -964,7 +965,12 @@ class LocalChargePoint(ChargePoint16):
             while True:
                 if _superseded():
                     return  # déjà relancée (à la main ou démarrage automatique) et fusionnée
-                status, active_id = _connector_snapshot(self.id, connector_id)
+                # Sous le verrou : un StartTransaction en cours de traitement est
+                # alors vu en entier, ou pas encore commencé.
+                async with db_writes():
+                    status, active_id = _connector_snapshot(self.id, connector_id)
+                if _superseded():
+                    return
                 if active_id is not None:
                     START_RETRIES.pop(key, None)
                     return
@@ -1154,7 +1160,7 @@ class LocalChargePoint(ChargePoint16):
                 await mqtt_bridge.publish_vehicle_last_charge(last_vehicle_id)
 
         if retry is not None:
-            asyncio.create_task(self._retry_aborted_start(connector_id, retry))
+            spawn(self._retry_aborted_start, connector_id, retry)
 
         # SSE : transaction terminée
         sse_notify("transaction_stopped", {

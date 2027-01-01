@@ -1,3 +1,8 @@
+## 0.19.54
+
+- **Corrigé** : les lectures de la base pouvaient elles aussi figer le serveur quand le disque de la machine était saturé, par exemple pendant le téléchargement d'une mise à jour. Elles se font maintenant à part, comme les enregistrements depuis la 0.19.53. Le disque peut encore retarder une réponse, mais plus bloquer toutes les autres.
+- Dans les journaux, une requête lente indique si elle a gelé le serveur ou non.
+
 ## 0.19.53
 
 - **Corrigé** : quand le disque de la machine était saturé, l'enregistrement d'un relevé pouvait figer tout le serveur, jusqu'à presque une minute, et la borne se déconnectait. Les enregistrements se font maintenant à part : pendant ce temps, le serveur continue de répondre aux bornes, à Home Assistant et à la page web. Un disque saturé peut encore ralentir l'affichage.

@@ -27,6 +27,7 @@ from datetime import datetime
 
 from . import db as _db
 from .db import db_writes, commit_off_loop
+from .off_loop import spawn
 from .models import (
     AppSetting, Charger, NotificationSetting, PushSubscription, User, UserCharger,
     UserRole, UserVehicle, Vehicle,
@@ -389,10 +390,10 @@ def notify(event: str, charger_id: str | None = None, connector_id: int | None =
     """Programme l'envoi d'un événement à ses destinataires. Ne bloque jamais
     et ne lève jamais : à appeler depuis les gestionnaires OCPP."""
     try:
-        loop = asyncio.get_running_loop()
+        asyncio.get_running_loop()
     except RuntimeError:
         return None
-    task = loop.create_task(_dispatch(event, charger_id, connector_id, vehicle_id, only_user_id, ctx))
+    task = spawn(_dispatch, event, charger_id, connector_id, vehicle_id, only_user_id, ctx)
     _pending.add(task)
     task.add_done_callback(_pending.discard)
     return task
@@ -635,10 +636,10 @@ def connector_plugged(charger_id: str, connector_id: int):
     if old:
         old.cancel()
     try:
-        loop = asyncio.get_running_loop()
+        asyncio.get_running_loop()
     except RuntimeError:
         return
-    _plugged_tasks[key] = loop.create_task(_plugged_after_delay(charger_id, connector_id))
+    _plugged_tasks[key] = spawn(_plugged_after_delay, charger_id, connector_id)
 
 
 def connector_unplugged(charger_id: str, connector_id: int):

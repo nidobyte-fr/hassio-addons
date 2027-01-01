@@ -7,6 +7,8 @@ from datetime import datetime, timezone
 
 import aiomqtt
 
+from . import off_loop
+
 logger = logging.getLogger("mqtt-bridge")
 
 MQTT_HOST = os.environ.get("MQTT_HOST", "core-mosquitto")
@@ -240,15 +242,16 @@ def vehicle_month_totals(db, vehicle_id: int, tz, now: datetime | None = None) -
 async def publish_vehicle_month(vehicle_id: int):
     if _client is None:
         return
-    from .db import SessionLocal
+    from .db import SessionLocal, db_writes
     from .api import _get_display_tz
 
     db = SessionLocal()
-    try:
-        values = vehicle_month_totals(db, vehicle_id, _get_display_tz(db))
-    finally:
-        db.close()
-    await publish_vehicle_state(vehicle_id, **values)
+    async with db_writes():
+        try:
+            values = vehicle_month_totals(db, vehicle_id, _get_display_tz(db))
+        finally:
+            db.close()
+        await publish_vehicle_state(vehicle_id, **values)
 
 
 # --- Choix du véhicule pour la prochaine charge (entité select par connecteur) ---
@@ -328,7 +331,7 @@ async def publish_vehicle_select(charger_id: str, connector_id: int):
     charges, l'entité est retirée."""
     if _client is None or connector_id == 0:
         return
-    from .db import SessionLocal
+    from .db import SessionLocal, db_writes
     from .models import Charger
 
     slug = _slug(charger_id)
@@ -337,29 +340,30 @@ async def publish_vehicle_select(charger_id: str, connector_id: int):
     view = None
     display_name = None
     db = SessionLocal()
-    try:
-        charger = db.query(Charger).filter(Charger.id == charger_id).first()
-        if charger is not None and charger.mode.value == "local":
-            view = vehicle_select_view(db, charger_id, connector_id)
-            display_name = charger.display_name
-    finally:
-        db.close()
-    if view is None:
-        await _safe_publish(config_topic, "", retain=True)
-        return
-    options, state = view
-    _slug_to_id[slug] = charger_id
-    payload = {
-        "name": f"Connecteur {connector_id} véhicule",
-        "unique_id": f"ocppserver_{slug}_{c}_vehicle",
-        "state_topic": f"{BASE_TOPIC}/{slug}/{c}/vehicle/state",
-        "command_topic": f"{BASE_TOPIC}/{slug}/{c}/vehicle/set",
-        "options": options,
-        "icon": "mdi:car-electric",
-        "device": _device_info(charger_id, display_name),
-    }
-    await _safe_publish(config_topic, json.dumps(payload), retain=True)
-    await publish_connector_state(charger_id, connector_id, **{"vehicle/state": state})
+    async with db_writes():
+        try:
+            charger = db.query(Charger).filter(Charger.id == charger_id).first()
+            if charger is not None and charger.mode.value == "local":
+                view = vehicle_select_view(db, charger_id, connector_id)
+                display_name = charger.display_name
+        finally:
+            db.close()
+        if view is None:
+            await _safe_publish(config_topic, "", retain=True)
+            return
+        options, state = view
+        _slug_to_id[slug] = charger_id
+        payload = {
+            "name": f"Connecteur {connector_id} véhicule",
+            "unique_id": f"ocppserver_{slug}_{c}_vehicle",
+            "state_topic": f"{BASE_TOPIC}/{slug}/{c}/vehicle/state",
+            "command_topic": f"{BASE_TOPIC}/{slug}/{c}/vehicle/set",
+            "options": options,
+            "icon": "mdi:car-electric",
+            "device": _device_info(charger_id, display_name),
+        }
+        await _safe_publish(config_topic, json.dumps(payload), retain=True)
+        await publish_connector_state(charger_id, connector_id, **{"vehicle/state": state})
 
 
 async def refresh_vehicle_selects():
@@ -633,57 +637,58 @@ async def publish_vehicle_last_charge(vehicle_id: int):
     # Les cumuls du mois dépendent des mêmes événements (fin de session,
     # édition d'une charge ou de son odomètre) : republiés au même moment.
     await publish_vehicle_month(vehicle_id)
-    from .db import SessionLocal
+    from .db import SessionLocal, db_writes
     from .models import Transaction, Charger, Vehicle
 
     db = SessionLocal()
-    try:
-        last = db.query(Transaction).filter(
-            Transaction.vehicle_id == vehicle_id,
-            Transaction.status == "completed",
-        ).order_by(Transaction.start_time.desc()).first()
-        if not last:
-            return
-        km_since_last = None
-        if last.odometer_km is not None and last.start_time:
-            prev = db.query(Transaction).filter(
+    async with db_writes():
+        try:
+            last = db.query(Transaction).filter(
                 Transaction.vehicle_id == vehicle_id,
-                Transaction.odometer_km.isnot(None),
-                Transaction.id != last.id,
-                Transaction.start_time.isnot(None),
-                Transaction.start_time < last.start_time,
+                Transaction.status == "completed",
             ).order_by(Transaction.start_time.desc()).first()
-            if prev and prev.odometer_km is not None:
-                delta = last.odometer_km - prev.odometer_km
-                if delta > 0:
-                    km_since_last = round(delta, 1)
-        charger_label = None
-        if last.charger_id:
-            charger_obj = db.query(Charger).filter(Charger.id == last.charger_id).first()
-            charger_label = (charger_obj.display_name if charger_obj else None) or last.charger_id
-        elif last.is_external:
-            charger_label = last.location_label or "Externe"
-        values = {}
-        if last.energy_wh is not None:
-            values["last_session_energy_wh"] = last.energy_wh
-        if last.cost is not None:
-            values["last_session_cost"] = last.cost
-        if charger_label:
-            values["last_session_charger"] = charger_label
-        if last.odometer_km is not None:
-            values["odometer_km"] = last.odometer_km
-        if km_since_last is not None:
-            values["km_since_last"] = km_since_last
-        vehicle = db.query(Vehicle).filter(Vehicle.id == vehicle_id).first()
-        values.update(vehicle_efficiency(
-            last.energy_wh, last.cost, km_since_last,
-            vehicle.battery_capacity_kwh if vehicle else None,
-        ))
-    finally:
-        db.close()
+            if not last:
+                return
+            km_since_last = None
+            if last.odometer_km is not None and last.start_time:
+                prev = db.query(Transaction).filter(
+                    Transaction.vehicle_id == vehicle_id,
+                    Transaction.odometer_km.isnot(None),
+                    Transaction.id != last.id,
+                    Transaction.start_time.isnot(None),
+                    Transaction.start_time < last.start_time,
+                ).order_by(Transaction.start_time.desc()).first()
+                if prev and prev.odometer_km is not None:
+                    delta = last.odometer_km - prev.odometer_km
+                    if delta > 0:
+                        km_since_last = round(delta, 1)
+            charger_label = None
+            if last.charger_id:
+                charger_obj = db.query(Charger).filter(Charger.id == last.charger_id).first()
+                charger_label = (charger_obj.display_name if charger_obj else None) or last.charger_id
+            elif last.is_external:
+                charger_label = last.location_label or "Externe"
+            values = {}
+            if last.energy_wh is not None:
+                values["last_session_energy_wh"] = last.energy_wh
+            if last.cost is not None:
+                values["last_session_cost"] = last.cost
+            if charger_label:
+                values["last_session_charger"] = charger_label
+            if last.odometer_km is not None:
+                values["odometer_km"] = last.odometer_km
+            if km_since_last is not None:
+                values["km_since_last"] = km_since_last
+            vehicle = db.query(Vehicle).filter(Vehicle.id == vehicle_id).first()
+            values.update(vehicle_efficiency(
+                last.energy_wh, last.cost, km_since_last,
+                vehicle.battery_capacity_kwh if vehicle else None,
+            ))
+        finally:
+            db.close()
 
-    if values:
-        await publish_vehicle_state(vehicle_id, **values)
+        if values:
+            await publish_vehicle_state(vehicle_id, **values)
 
 
 async def publish_state(charger_id: str, **values):
@@ -818,59 +823,67 @@ async def republish_all():
     jamais chargé depuis l'introduction de cette fonctionnalité resterait sur
     « Inconnu » côté HA pour En charge/En charge sur/les compteurs de session,
     même s'il ne charge de toute évidence pas."""
-    from .db import SessionLocal
+    from .db import SessionLocal, db_writes
     from .models import Charger, ConnectorStatus, Vehicle, Transaction
 
     db = SessionLocal()
-    try:
-        chargers = db.query(Charger).all()
-        chargers_by_id = {c.id: c for c in chargers}
-        connectors_by_charger: dict[str, list] = {}
-        for cs in db.query(ConnectorStatus).all():
-            connectors_by_charger.setdefault(cs.charger_id, []).append(cs)
-        vehicles = db.query(Vehicle).filter(Vehicle.deleted_at.is_(None)).all()
-        active_by_vehicle: dict[int, Transaction] = {}
-        active_connectors: set[tuple] = set()
-        for txn in db.query(Transaction).filter(Transaction.status == "active").all():
-            active_connectors.add((txn.charger_id, txn.connector_id))
-            if txn.vehicle_id is not None:
-                active_by_vehicle.setdefault(txn.vehicle_id, txn)
-    finally:
-        db.close()
+    selects = []
+    # Lecture et publication sous le même verrou : un changement de statut reçu
+    # entre les deux serait sinon écrasé par l'ancien état.
+    async with db_writes():
+        try:
+            chargers = db.query(Charger).all()
+            chargers_by_id = {c.id: c for c in chargers}
+            connectors_by_charger: dict[str, list] = {}
+            for cs in db.query(ConnectorStatus).all():
+                connectors_by_charger.setdefault(cs.charger_id, []).append(cs)
+            vehicles = db.query(Vehicle).filter(Vehicle.deleted_at.is_(None)).all()
+            active_by_vehicle: dict[int, Transaction] = {}
+            active_connectors: set[tuple] = set()
+            for txn in db.query(Transaction).filter(Transaction.status == "active").all():
+                active_connectors.add((txn.charger_id, txn.connector_id))
+                if txn.vehicle_id is not None:
+                    active_by_vehicle.setdefault(txn.vehicle_id, txn)
+        finally:
+            db.close()
 
-    for charger in chargers:
-        await publish_discovery(charger.id, charger.mode.value, charger.display_name)
-        if charger.status:
-            await publish_state(charger.id, status=charger.status)
-        if charger.mode.value == "local":
-            # En mode relais la connexion n'est pas suivie dans
-            # CONNECTED_CHARGERS : la valeur retenue (publiée à la connexion
-            # et à la déconnexion, voir main.py) reste la référence.
-            from .csms_local import CONNECTED_CHARGERS
-            await publish_online(charger.id, charger.id in CONNECTED_CHARGERS)
-        for cs in connectors_by_charger.get(charger.id, []):
-            if cs.connector_id == 0:
-                continue
-            await publish_connector_discovery(charger.id, cs.connector_id, charger.mode.value, charger.display_name)
-            await publish_connector_state(charger.id, cs.connector_id, status=cs.status)
-            if cs.status == "Available" and (charger.id, cs.connector_id) not in active_connectors:
-                await publish_connector_session_idle(charger.id, cs.connector_id)
-            await publish_vehicle_select(charger.id, cs.connector_id)
+        for charger in chargers:
+            await publish_discovery(charger.id, charger.mode.value, charger.display_name)
+            if charger.status:
+                await publish_state(charger.id, status=charger.status)
+            if charger.mode.value == "local":
+                # En mode relais la connexion n'est pas suivie dans
+                # CONNECTED_CHARGERS : la valeur retenue (publiée à la connexion
+                # et à la déconnexion, voir main.py) reste la référence.
+                from .csms_local import CONNECTED_CHARGERS
+                await publish_online(charger.id, charger.id in CONNECTED_CHARGERS)
+            for cs in connectors_by_charger.get(charger.id, []):
+                if cs.connector_id == 0:
+                    continue
+                await publish_connector_discovery(charger.id, cs.connector_id, charger.mode.value, charger.display_name)
+                await publish_connector_state(charger.id, cs.connector_id, status=cs.status)
+                if cs.status == "Available" and (charger.id, cs.connector_id) not in active_connectors:
+                    await publish_connector_session_idle(charger.id, cs.connector_id)
+                selects.append((charger.id, cs.connector_id))
 
+        for vehicle in vehicles:
+            await publish_vehicle_discovery(vehicle.id, vehicle.name)
+            if vehicle.battery_capacity_kwh is not None:
+                await publish_vehicle_state(vehicle.id, battery_capacity_kwh=vehicle.battery_capacity_kwh)
+            active = active_by_vehicle.get(vehicle.id)
+            if active:
+                charger_obj = chargers_by_id.get(active.charger_id)
+                label = (charger_obj.display_name if charger_obj else None) or active.charger_id or "?"
+                await publish_vehicle_state(
+                    vehicle.id, is_charging="ON",
+                    charging_at=f"{label} / Connecteur {active.connector_id}",
+                )
+            else:
+                await publish_vehicle_session_idle(vehicle.id)
+
+    for charger_id, connector_id in selects:
+        await publish_vehicle_select(charger_id, connector_id)
     for vehicle in vehicles:
-        await publish_vehicle_discovery(vehicle.id, vehicle.name)
-        if vehicle.battery_capacity_kwh is not None:
-            await publish_vehicle_state(vehicle.id, battery_capacity_kwh=vehicle.battery_capacity_kwh)
-        active = active_by_vehicle.get(vehicle.id)
-        if active:
-            charger_obj = chargers_by_id.get(active.charger_id)
-            label = (charger_obj.display_name if charger_obj else None) or active.charger_id or "?"
-            await publish_vehicle_state(
-                vehicle.id, is_charging="ON",
-                charging_at=f"{label} / Connecteur {active.connector_id}",
-            )
-        else:
-            await publish_vehicle_session_idle(vehicle.id)
         # Résumé « dernière charge » et indicateurs dérivés : republiés ici
         # pour qu'ils existent dès la mise à jour, sans attendre une charge.
         await publish_vehicle_last_charge(vehicle.id)
@@ -923,8 +936,8 @@ async def run_mqtt_bridge():
                 # l'un échoue, l'autre est annulé et on se reconnecte.
                 async with asyncio.TaskGroup() as tg:
                     tg.create_task(_publisher(client, wakeup))
-                    tg.create_task(_consume_commands(client))
-                    tg.create_task(_hourly_refresh())
+                    tg.create_task(off_loop.run(_consume_commands, client))
+                    tg.create_task(off_loop.run(_hourly_refresh))
         except Exception:
             logger.warning("Connexion MQTT indisponible, nouvelle tentative dans 10s", exc_info=True)
             _client = None
