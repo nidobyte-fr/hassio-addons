@@ -275,6 +275,12 @@ def evaluate(now: datetime | None = None) -> list[dict]:
         db.close()
 
     for cid, finding in findings.items():
+        # Un relevé ou un démarrage reçu pendant la lecture de la base lève le doute.
+        key = (cid, finding["connector_id"])
+        if finding["reason"] == "meter_silence" and LAST_METER_RX.get(key, datetime.min) > finding["since"]:
+            continue
+        if finding["reason"] == "start_stalled" and REMOTE_START_ACCEPTED.get(key) != finding["since"]:
+            continue
         existing = BLOCKED.get(cid)
         if existing is None:
             logger.warning("Borne %s connecteur %s : file de messages de transaction probablement bloquée (%s)",
@@ -361,8 +367,8 @@ async def tick() -> None:
         last = LAST_AUTO_RESET.get(cid)
         if last is not None and (now - last).total_seconds() < AUTO_RESET_COOLDOWN_S:
             continue
-        if _charge_in_progress(cid):
-            continue
+        if _charge_in_progress(cid) or BLOCKED.get(cid) is not entry:
+            continue  # en charge, ou débloquée pendant la lecture de la base
         LAST_AUTO_RESET[cid] = now
         logger.warning("Borne %s : redémarrage logiciel automatique pour débloquer sa file (%s)", cid, entry["reason"])
         ocpp_logs.record(cid, "out", "Reset.auto", summary=f"reset automatique ({entry['reason']})",

@@ -5,6 +5,7 @@ from datetime import datetime
 import websockets
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
+from . import off_loop
 from .db import SessionLocal, db_writes, commit_off_loop
 from .models import MeterValue, Transaction, Charger, ConnectorStatus, Vehicle
 from .pricing import freeze_transaction_cost, _to_wh
@@ -248,4 +249,4 @@ async def run_relay(charger_id: str, relay_base_url: str, incoming_ws: WebSocket
                 pass
 
         import asyncio
-        await asyncio.gather(charger_to_official(), official_to_charger())
+        await asyncio.gather(off_loop.run(charger_to_official), official_to_charger())

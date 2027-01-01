@@ -23,6 +23,7 @@ from . import server_logs
 from . import queue_watch
 from . import notifications
 from . import freeze_probe
+from .off_loop import OffLoopMiddleware, spawn
 from .sse import sse_stream
 from .auth import get_current_user, oauth2_scheme
 from fastapi import Depends
@@ -32,6 +33,7 @@ logger = logging.getLogger("ocpp-server")
 server_logs.install()
 
 app = FastAPI(title="OCPP Server")
+app.add_middleware(OffLoopMiddleware)
 app.include_router(api_router)
 
 STATIC_DIR = os.path.join(os.path.dirname(__file__), "static")
@@ -171,13 +173,13 @@ async def on_startup():
     init_db()
     start_checkpoints()
     _reconcile_stale_transactions()
-    asyncio.create_task(mqtt_bridge.run_mqtt_bridge())
-    asyncio.create_task(run_scheduler())
+    spawn(mqtt_bridge.run_mqtt_bridge)
+    spawn(run_scheduler)
     asyncio.create_task(_loop_watchdog())
     asyncio.create_task(freeze_probe.run_heartbeat())
 
 
-APP_VERSION = "0.19.53"
+APP_VERSION = "0.19.54"
 
 
 @app.get("/healthz")
@@ -280,7 +282,7 @@ async def ocpp_endpoint(websocket: WebSocket, charge_point_id: str):
             notifications.charger_connected(charge_point_id)
             await mqtt_bridge.publish_online(charge_point_id, True)
             try:
-                asyncio.create_task(_refresh_connector_statuses(cp, charge_point_id))
+                spawn(_refresh_connector_statuses, cp, charge_point_id)
                 await cp.start()
             finally:
                 # Ne retire l'entrée que si c'est bien CETTE connexion qui y est

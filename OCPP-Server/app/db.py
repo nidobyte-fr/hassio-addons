@@ -10,6 +10,7 @@ from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.schema import CreateTable
 
+from . import off_loop
 from .models import Base, User, UserRole, UserPermission, AppSetting, NotificationSetting
 from .auth import hash_password, verify_password
 
@@ -41,13 +42,19 @@ def make_engine(url: str):
     SQLite, voir _sqlite_pragmas)."""
     eng = create_engine(
         url,
-        connect_args={"check_same_thread": False},
+        connect_args={"check_same_thread": False, "factory": off_loop.Connection},
         pool_size=POOL_SIZE,
         max_overflow=POOL_MAX_OVERFLOW,
         pool_timeout=POOL_TIMEOUT_S,
     )
+    event.listen(eng, "do_connect", _connect)
     event.listen(eng, "connect", _sqlite_pragmas)
     return eng
+
+
+def _connect(dialect, _record, cargs, cparams):
+    """Ouvre la connexion hors de la boucle asyncio (voir off_loop)."""
+    return off_loop.call(dialect.connect, *cargs, **cparams)
 
 
 def _sqlite_pragmas(dbapi_conn, _record):
@@ -79,7 +86,7 @@ engine = make_engine(f"sqlite:///{DB_PATH}")
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
 
-# --- Écritures hors de la boucle asyncio ---
+# --- Écritures hors de la boucle asyncio (pour les lectures, voir off_loop) ---
 #
 # Un commit attend le disque. Sur une machine dont le stockage est saturé, il
 # peut durer plusieurs dizaines de secondes : fait dans la boucle, il gelait
@@ -94,7 +101,10 @@ def db_writes() -> asyncio.Lock:
     """Verrou à tenir du premier accès à la base jusqu'au commit :
     `async with db_writes():`. Sans lui, un autre message pourrait lire ou
     modifier les mêmes lignes pendant que le commit est en cours. Ne pas
-    l'imbriquer, ne rien attendre d'autre que le commit en le tenant."""
+    l'imbriquer, ne rien attendre d'autre que la base en le tenant.
+
+    Sert aussi aux lectures suivies d'une publication MQTT retenue : sans lui,
+    une lecture lente pourrait publier un état déjà dépassé."""
     loop = asyncio.get_running_loop()
     if loop not in _write_locks:
         _write_locks[loop] = asyncio.Lock()
