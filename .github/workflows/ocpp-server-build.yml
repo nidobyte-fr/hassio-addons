@@ -33,10 +33,14 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
+      publish: ${{ steps.publish.outputs.publish }}
     steps:
       - uses: actions/checkout@v7
       - id: version
         run: echo "version=$(jq -r .version ${{ env.APP_DIR }}/config.json)" >> "$GITHUB_OUTPUT"
+      - id: publish
+        name: Cette version est-elle déjà publiée ?
+        run: sh .github/scripts/published.sh "${REGISTRY_PREFIX#ghcr.io/}/$IMAGE_NAME" "${{ steps.version.outputs.version }}" "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
 
   init:
     name: Préparer la matrice de build
@@ -61,7 +65,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          python-version: "3.14"
       - run: pip install pytest pytest-asyncio httpx -r "$APP_DIR/requirements.txt"
       # Les trois scripts exclus demandent un serveur déjà lancé.
       - name: pytest
@@ -77,7 +81,7 @@ jobs:
     permissions:
       contents: read # checkout
       id-token: write # signature Cosign (token OIDC)
-      packages: write # push vers GHCR (seulement depuis dev, voir push ci-dessous)
+      packages: write # push vers GHCR (seulement une version nouvelle, voir published.sh)
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.init.outputs.matrix) }}
@@ -91,17 +95,16 @@ jobs:
           image: ${{ matrix.image }}
           image-tags: |
             ${{ needs.version.outputs.version }}
-          # App en bêta : dev est la branche réellement publiée/installée.
-          # main sert de validation seulement pour l'instant (peu de commits
-          # dessus tant que l'app n'est pas stabilisée).
-          push: ${{ github.ref_name == 'dev' }}
+          # Publiée depuis dev ; depuis main, seulement une correction ou une
+          # montée de dépendances qui n'existe pas encore (cahier des charges, §4).
+          push: ${{ needs.version.outputs.publish == 'true' }}
           version: ${{ needs.version.outputs.version }}
           context: ${{ env.APP_DIR }}
 
   manifest:
     name: Publier le manifeste multi-arch
     needs: [version, init, build]
-    if: github.ref_name == 'dev'
+    if: needs.version.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
       id-token: write # signature Cosign (token OIDC)
@@ -143,7 +146,7 @@ jobs:
   dockerhub:
     name: Docker Hub
     needs: [version, build, manifest]
-    # Sur main, « manifest » est sauté : l'image a déjà été publiée depuis dev.
+    # « manifest » est sauté quand l'image est déjà publiée, le cas habituel sur main.
     if: >-
       !failure() && !cancelled() && github.event_name != 'pull_request'
       && (github.ref_name == 'dev' || github.ref_name == 'main')

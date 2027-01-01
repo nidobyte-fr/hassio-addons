@@ -46,7 +46,9 @@ la même image :
 
 ## Branches et images
 
-- `main` : versions publiées, stables ou bêta.
+- `main` : versions publiées, stables ou bêta. Une bêta a un numéro sous 1.0.0 ou
+  finissant par `-beta.N`, et « (bêta) » dans son nom. Quand une app stable a une
+  bêta plus récente, celle-ci a sa propre fiche à côté.
 - `dev` : versions en cours de test, installables en ajoutant le dépôt avec
   l'URL `https://github.com/nidobyte-fr/hassio-addons#dev`. Il s'affiche sous le
   nom « Nidobyte (dev) » dans la boutique.

@@ -1,3 +1,9 @@
+## 0.19.55
+
+- **Sécurité** : l'image repose désormais sur Alpine 3.24, qui reçoit des correctifs de sécurité jusqu'en juin 2028. La version précédente, Alpine 3.20, n'en recevait plus depuis avril 2026. Python passe de la version 3.12 à la 3.14.
+- L'add-on porte la mention « expérimental » dans la boutique de Home Assistant, comme toute version sous 1.0.0.
+- Rien ne change dans son fonctionnement : réglages, données et adresse des bornes sont conservés.
+
 ## 0.19.54
 
 - **Corrigé** : les lectures de la base pouvaient elles aussi figer le serveur quand le disque de la machine était saturé, par exemple pendant le téléchargement d'une mise à jour. Elles se font maintenant à part, comme les enregistrements depuis la 0.19.53. Le disque peut encore retarder une réponse, mais plus bloquer toutes les autres.

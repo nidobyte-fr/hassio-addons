@@ -1,11 +1,12 @@
-# Dependabot : alertes et mises à jour des dépendances (voir SECURITY.md).
+# Dependabot (cahier des charges, §11) : une montée groupée par mois, vers dev.
+# Les correctifs de sécurité n'attendent pas ce calendrier. Ils arrivent à part,
+# sur la branche par défaut (main) : target-branch ne s'applique pas à eux.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
-      day: monday
+      interval: monthly
     target-branch: dev
     groups:
       actions:
@@ -15,11 +16,23 @@ updates:
   - package-ecosystem: pip
     directory: /OCPP-Server
     schedule:
-      interval: weekly
-      day: monday
+      interval: monthly
     target-branch: dev
     groups:
       ocpp-server-python:
         patterns: ["*"]
     commit-message:
       prefix: "ocpp-server"
+  # Images de base des Dockerfile.
+  - package-ecosystem: docker
+    directories:
+      - /OCPP-Server
+      - /MCP-Gateway
+    schedule:
+      interval: monthly
+    target-branch: dev
+    groups:
+      images:
+        patterns: ["*"]
+    commit-message:
+      prefix: "images"
