@@ -1,6 +1,8 @@
 # Home Assistant a retiré la lecture de build.json depuis Supervisor 2026.04.0 :
 # l'image de base se fixe directement ici.
-FROM alpine:3.20
+# Branche suivie jusqu'au 1er juin 2028 (https://alpinelinux.org/releases/).
+# Son Python est celui des tests, voir ocpp-server-build.yml.
+FROM alpine:3.24
 
 ARG BUILD_VERSION
 ARG BUILD_ARCH
