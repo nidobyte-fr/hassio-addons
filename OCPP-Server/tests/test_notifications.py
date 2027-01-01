@@ -5,13 +5,13 @@ branchement sur les gestionnaires OCPP (début, fin, interruption, non
 autorisée, défaut, borne hors ligne).
 """
 import sys, os
+import tempfile
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import asyncio
 from datetime import datetime, timedelta
 
 import pytest
-from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 os.environ.setdefault("OCPP_DATA_DIR", "/tmp/test_ocpp")
@@ -28,10 +28,10 @@ from app.models import (
 )
 from app.csms_local import LocalChargePoint
 
-TEST_ENGINE = create_engine(
-    "sqlite:///file:notiftests?mode=memory&cache=shared&uri=true",
-    connect_args={"check_same_thread": False},
-)
+# Base dans un fichier, comme en vrai : en mémoire, toutes les sessions d'un
+# thread partagent une connexion, et en fermer une annule le commit en cours
+# dans le thread d'écriture.
+TEST_ENGINE = _app_db.make_engine("sqlite:///" + os.path.join(tempfile.mkdtemp(), "test.sqlite"))
 TestingSession = sessionmaker(bind=TEST_ENGINE, autoflush=False, autocommit=False)
 
 

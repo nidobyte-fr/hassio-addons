@@ -5,7 +5,7 @@ from datetime import datetime
 import websockets
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
-from .db import SessionLocal
+from .db import SessionLocal, db_writes, commit_off_loop
 from .models import MeterValue, Transaction, Charger, ConnectorStatus, Vehicle
 from .pricing import freeze_transaction_cost, _to_wh
 from . import mqtt_bridge
@@ -68,111 +68,112 @@ async def _snoop_frame(charger_id: str, raw: str):
         charger_mqtt_updates = {}
         connector_mqtt_updates: dict[int, dict] = {}
         connector_id = None
-        try:
-            if action == "StatusNotification":
-                connector_id = payload.get("connectorId")
-                status = payload.get("status")
-                entry = db.query(ConnectorStatus).filter(
-                    ConnectorStatus.charger_id == charger_id,
-                    ConnectorStatus.connector_id == connector_id,
-                ).first()
-                if not entry:
-                    entry = ConnectorStatus(charger_id=charger_id, connector_id=connector_id)
-                    db.add(entry)
-                entry.status = status
-                entry.error_code = payload.get("errorCode")
-                entry.updated_at = datetime.utcnow()
-                if connector_id == 0:
-                    charger = db.query(Charger).filter(Charger.id == charger_id).first()
-                    if charger:
-                        charger.status = status
-                        if charger.deleted_at is not None:
-                            # Même logique qu'en mode local : un signal de vie
-                            # (ici une StatusNotification relayée) réactive
-                            # automatiquement une borne désactivée.
-                            charger.deleted_at = None
-                            logger.info("Borne %s (relais) : signal reçu, réactivation automatique (était désactivée)", charger_id)
-                    charger_mqtt_updates["status"] = status
-                else:
-                    await mqtt_bridge.publish_connector_discovery(charger_id, connector_id, "relay")
-                    connector_mqtt_updates.setdefault(connector_id, {})["status"] = status
-                    if status == "Available":
-                        stale = db.query(Transaction).filter(
-                            Transaction.charger_id == charger_id,
-                            Transaction.connector_id == connector_id,
-                            Transaction.status == "active",
-                        ).first()
-                        if stale:
-                            stale.stop_time = datetime.utcnow()
-                            if stale.meter_stop is None:
-                                stale.meter_stop = stale.meter_start
-                            stale.status = "completed"
-                            db.flush()
-                            freeze_transaction_cost(db, stale)
-                db.commit()
-            elif action == "MeterValues":
-                connector_id = payload.get("connectorId")
-                transaction_id = payload.get("transactionId")
-                for mv in payload.get("meterValue", []):
-                    for sv in mv.get("sampledValue", []):
-                        try:
-                            value = float(sv.get("value"))
-                        except (TypeError, ValueError):
-                            continue
-                        measurand = sv.get("measurand", "Energy.Active.Import.Register")
-                        unit = sv.get("unit")
-                        if measurand not in _SEEN_MEASURANDS.get(charger_id, set()):
-                            _SEEN_MEASURANDS.setdefault(charger_id, set()).add(measurand)
-                            logger.info("Relais %s : nouveau measurand observé « %s » (unité %s)",
-                                        charger_id, measurand, unit)
-                        # Normalisation kWh -> Wh (certaines bornes, dont Schneider,
-                        # annoncent l'énergie en kWh). Même logique qu'en mode local
-                        # (csms_local.py), pour que la valeur stockée en base et celle
-                        # publiée en MQTT soient toujours cohérentes en Wh.
-                        stored_value = value
-                        if measurand == "Energy.Active.Import.Register" and unit and unit.lower() in ("kwh", "kw·h", "kw-h"):
-                            stored_value = _to_wh(value, unit)
-                            unit = "Wh"
-                        db.add(MeterValue(
-                            charger_id=charger_id,
-                            transaction_id=transaction_id,
-                            connector_id=connector_id,
-                            measurand=measurand,
-                            value=stored_value,
-                            unit=unit,
-                        ))
-                        if measurand == "Power.Active.Import":
-                            connector_mqtt_updates.setdefault(connector_id, {})["power_w"] = stored_value
-                        elif measurand == "Energy.Active.Import.Register":
-                            connector_mqtt_updates.setdefault(connector_id, {})["energy_wh"] = stored_value
-                db.commit()
-            elif action == "StartTransaction":
-                id_tag = payload.get("idTag")
-                vehicle = db.query(Vehicle).filter(Vehicle.id_tag == id_tag).first() if id_tag else None
-                db.add(Transaction(
-                    charger_id=charger_id,
-                    connector_id=payload.get("connectorId", 1),
-                    id_tag=id_tag,
-                    vehicle_id=vehicle.id if vehicle else None,
-                    meter_start=payload.get("meterStart"),
-                    status="active",
-                ))
-                db.commit()
-            elif action == "StopTransaction":
-                # Sans le transactionId assigné par le serveur officiel (reçu
-                # dans la réponse, pas la requête), on ne peut pas relier la
-                # transaction de façon fiable ici en v1 : limitation connue.
-                pass
-            elif action == "DataTransfer":
-                # Canal propriétaire d'OCPP 1.6 : certains constructeurs y font
-                # transiter des infos hors mesurandes standard (ex. données TIC
-                # Linky, période tarifaire, puissance foyer). On les journalise
-                # pour diagnostic, sans rien en présumer.
-                logger.info("Relais %s : DataTransfer vendorId=%s messageId=%s data=%s",
-                            charger_id, payload.get("vendorId"),
-                            payload.get("messageId"), payload.get("data"))
-        finally:
-            db.close()
+        async with db_writes():
+            try:
+                if action == "StatusNotification":
+                    connector_id = payload.get("connectorId")
+                    status = payload.get("status")
+                    entry = db.query(ConnectorStatus).filter(
+                        ConnectorStatus.charger_id == charger_id,
+                        ConnectorStatus.connector_id == connector_id,
+                    ).first()
+                    if not entry:
+                        entry = ConnectorStatus(charger_id=charger_id, connector_id=connector_id)
+                        db.add(entry)
+                    entry.status = status
+                    entry.error_code = payload.get("errorCode")
+                    entry.updated_at = datetime.utcnow()
+                    if connector_id == 0:
+                        charger = db.query(Charger).filter(Charger.id == charger_id).first()
+                        if charger:
+                            charger.status = status
+                            if charger.deleted_at is not None:
+                                # Même logique qu'en mode local : un signal de vie
+                                # (ici une StatusNotification relayée) réactive
+                                # automatiquement une borne désactivée.
+                                charger.deleted_at = None
+                                logger.info("Borne %s (relais) : signal reçu, réactivation automatique (était désactivée)", charger_id)
+                        charger_mqtt_updates["status"] = status
+                    else:
+                        await mqtt_bridge.publish_connector_discovery(charger_id, connector_id, "relay")
+                        connector_mqtt_updates.setdefault(connector_id, {})["status"] = status
+                        if status == "Available":
+                            stale = db.query(Transaction).filter(
+                                Transaction.charger_id == charger_id,
+                                Transaction.connector_id == connector_id,
+                                Transaction.status == "active",
+                            ).first()
+                            if stale:
+                                stale.stop_time = datetime.utcnow()
+                                if stale.meter_stop is None:
+                                    stale.meter_stop = stale.meter_start
+                                stale.status = "completed"
+                                db.flush()
+                                freeze_transaction_cost(db, stale)
+                    await commit_off_loop(db)
+                elif action == "MeterValues":
+                    connector_id = payload.get("connectorId")
+                    transaction_id = payload.get("transactionId")
+                    for mv in payload.get("meterValue", []):
+                        for sv in mv.get("sampledValue", []):
+                            try:
+                                value = float(sv.get("value"))
+                            except (TypeError, ValueError):
+                                continue
+                            measurand = sv.get("measurand", "Energy.Active.Import.Register")
+                            unit = sv.get("unit")
+                            if measurand not in _SEEN_MEASURANDS.get(charger_id, set()):
+                                _SEEN_MEASURANDS.setdefault(charger_id, set()).add(measurand)
+                                logger.info("Relais %s : nouveau measurand observé « %s » (unité %s)",
+                                            charger_id, measurand, unit)
+                            # Normalisation kWh -> Wh (certaines bornes, dont Schneider,
+                            # annoncent l'énergie en kWh). Même logique qu'en mode local
+                            # (csms_local.py), pour que la valeur stockée en base et celle
+                            # publiée en MQTT soient toujours cohérentes en Wh.
+                            stored_value = value
+                            if measurand == "Energy.Active.Import.Register" and unit and unit.lower() in ("kwh", "kw·h", "kw-h"):
+                                stored_value = _to_wh(value, unit)
+                                unit = "Wh"
+                            db.add(MeterValue(
+                                charger_id=charger_id,
+                                transaction_id=transaction_id,
+                                connector_id=connector_id,
+                                measurand=measurand,
+                                value=stored_value,
+                                unit=unit,
+                            ))
+                            if measurand == "Power.Active.Import":
+                                connector_mqtt_updates.setdefault(connector_id, {})["power_w"] = stored_value
+                            elif measurand == "Energy.Active.Import.Register":
+                                connector_mqtt_updates.setdefault(connector_id, {})["energy_wh"] = stored_value
+                    await commit_off_loop(db)
+                elif action == "StartTransaction":
+                    id_tag = payload.get("idTag")
+                    vehicle = db.query(Vehicle).filter(Vehicle.id_tag == id_tag).first() if id_tag else None
+                    db.add(Transaction(
+                        charger_id=charger_id,
+                        connector_id=payload.get("connectorId", 1),
+                        id_tag=id_tag,
+                        vehicle_id=vehicle.id if vehicle else None,
+                        meter_start=payload.get("meterStart"),
+                        status="active",
+                    ))
+                    await commit_off_loop(db)
+                elif action == "StopTransaction":
+                    # Sans le transactionId assigné par le serveur officiel (reçu
+                    # dans la réponse, pas la requête), on ne peut pas relier la
+                    # transaction de façon fiable ici en v1 : limitation connue.
+                    pass
+                elif action == "DataTransfer":
+                    # Canal propriétaire d'OCPP 1.6 : certains constructeurs y font
+                    # transiter des infos hors mesurandes standard (ex. données TIC
+                    # Linky, période tarifaire, puissance foyer). On les journalise
+                    # pour diagnostic, sans rien en présumer.
+                    logger.info("Relais %s : DataTransfer vendorId=%s messageId=%s data=%s",
+                                charger_id, payload.get("vendorId"),
+                                payload.get("messageId"), payload.get("data"))
+            finally:
+                db.close()
 
         if charger_mqtt_updates:
             await mqtt_bridge.publish_state(charger_id, **charger_mqtt_updates)

@@ -35,7 +35,7 @@ config.json     manifeste de l'add-on (options, ports, architectures supportées
 
 ## Statut
 
-Add-on expérimental en développement actif, utilisé en conditions réelles sur bornes simulées (MicroOCPP) et sur borne physique (Schneider EVH5A22N400F). Pas encore de version stable garantie ; voir le [CHANGELOG](CHANGELOG.md) pour l'historique détaillé des versions.
+Bêta, en développement actif, utilisé en conditions réelles sur bornes simulées (MicroOCPP) et sur borne physique (Schneider EVH5A22N400F). Pas encore de version stable garantie ; voir le [CHANGELOG](CHANGELOG.md) pour l'historique détaillé des versions.
 
 ## Licence
 

@@ -1,5 +1,10 @@
+import asyncio
 import logging
 import os
+import sqlite3
+import threading
+import weakref
+from concurrent.futures import ThreadPoolExecutor
 
 from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.orm import sessionmaker
@@ -61,6 +66,9 @@ def _sqlite_pragmas(dbapi_conn, _record):
         try:
             cur.execute("PRAGMA journal_mode=WAL")
             cur.execute("PRAGMA synchronous=NORMAL")
+            # Le report du journal dans la base attend le disque : il est fait
+            # par un thread dédié (start_checkpoints), pas au hasard d'un commit.
+            cur.execute("PRAGMA wal_autocheckpoint=0")
         except Exception:
             logger.warning("Mode WAL indisponible sur cette base, journal par défaut conservé", exc_info=True)
     finally:
@@ -69,6 +77,66 @@ def _sqlite_pragmas(dbapi_conn, _record):
 
 engine = make_engine(f"sqlite:///{DB_PATH}")
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+
+
+# --- Écritures hors de la boucle asyncio ---
+#
+# Un commit attend le disque. Sur une machine dont le stockage est saturé, il
+# peut durer plusieurs dizaines de secondes : fait dans la boucle, il gelait
+# tout le serveur (bornes, MQTT, page web). Les commits du code asynchrone
+# passent donc par un thread. Un seul, pour que deux écritures du serveur ne
+# se disputent jamais le verrou SQLite.
+_commit_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="db-commit")
+_write_locks: "weakref.WeakKeyDictionary" = weakref.WeakKeyDictionary()
+
+
+def db_writes() -> asyncio.Lock:
+    """Verrou à tenir du premier accès à la base jusqu'au commit :
+    `async with db_writes():`. Sans lui, un autre message pourrait lire ou
+    modifier les mêmes lignes pendant que le commit est en cours. Ne pas
+    l'imbriquer, ne rien attendre d'autre que le commit en le tenant."""
+    loop = asyncio.get_running_loop()
+    if loop not in _write_locks:
+        _write_locks[loop] = asyncio.Lock()
+    return _write_locks[loop]
+
+
+async def commit_off_loop(db) -> None:
+    """db.commit() dans le thread d'écriture, sans bloquer la boucle. Si la
+    tâche est annulée, attend quand même la fin du commit : la session ne doit
+    pas être fermée pendant qu'un autre thread s'en sert."""
+    future = asyncio.get_running_loop().run_in_executor(_commit_executor, db.commit)
+    try:
+        await asyncio.shield(future)
+    except asyncio.CancelledError:
+        await asyncio.wait([future])
+        raise
+
+
+CHECKPOINT_INTERVAL_S = 30
+
+
+def checkpoint(path: str = DB_PATH) -> None:
+    """Reporte le journal WAL dans la base. PASSIVE : ne bloque ni les
+    lectures ni les écritures."""
+    conn = sqlite3.connect(path, timeout=5)
+    try:
+        conn.execute("PRAGMA wal_autocheckpoint=0")
+        conn.execute("PRAGMA wal_checkpoint(PASSIVE)").fetchall()
+    finally:
+        conn.close()
+
+
+def start_checkpoints(interval: float = CHECKPOINT_INTERVAL_S) -> None:
+    def run():
+        wait = threading.Event()
+        while not wait.wait(interval):
+            try:
+                checkpoint()
+            except Exception:
+                logger.warning("Report du journal SQLite impossible, nouvel essai dans %d s", interval, exc_info=True)
+
+    threading.Thread(target=run, name="db-checkpoint", daemon=True).start()
 
 
 def _migrate_schema():
