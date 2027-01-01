@@ -39,7 +39,8 @@ def images() -> dict[str, list[str]]:
 
 def summarize(report: dict) -> dict:
     """Une ligne par faille et par bibliothèque, les critiques d'abord."""
-    rows = {(v["VulnerabilityID"], v["PkgName"], v["InstalledVersion"], v.get("FixedVersion", ""), v["Severity"])
+    rows = {(v["VulnerabilityID"], v["PkgName"], v["InstalledVersion"], v.get("FixedVersion", ""), v["Severity"],
+             v.get("PkgPath") or "système")
             for result in report.get("Results") or [] for v in result.get("Vulnerabilities") or []}
     system = (report.get("Metadata") or {}).get("OS") or {}
     return {"system": f"{system.get('Family', '?')} {system.get('Name', '?')}", "ended": bool(system.get("EOSL")),
@@ -68,8 +69,8 @@ def body(report: dict) -> str:
         if r["ended"]:
             text.append(f"**{r['system']} n'est plus suivi par son éditeur** : ses failles ne sont plus corrigées.\n")
         if r["flaws"]:
-            text += ["| Faille | Gravité | Bibliothèque | Installée | Corrigée dans |", "|---|---|---|---|---|"]
-            text += [f"| {i} | {'critique' if s == 'CRITICAL' else 'élevée'} | {p} | {v} | {f} |" for i, p, v, f, s in r["flaws"][:MAX_ROWS]]
+            text += ["| Faille | Gravité | Bibliothèque | Installée | Corrigée dans | Emplacement |", "|---|---|---|---|---|---|"]
+            text += [f"| {i} | {'critique' if s == 'CRITICAL' else 'élevée'} | {p} | {v} | {f} | {w} |" for i, p, v, f, s, w in r["flaws"][:MAX_ROWS]]
             if len(r["flaws"]) > MAX_ROWS:
                 text.append(f"\nEt {len(r['flaws']) - MAX_ROWS} autres.")
     return "\n".join(text)
