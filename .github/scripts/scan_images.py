@@ -40,7 +40,7 @@ def images() -> dict[str, list[str]]:
 def summarize(report: dict) -> dict:
     """Une ligne par faille et par bibliothèque, les critiques d'abord."""
     rows = {(v["VulnerabilityID"], v["PkgName"], v["InstalledVersion"], v.get("FixedVersion", ""), v["Severity"],
-             v.get("PkgPath") or "système")
+             v.get("PkgPath") or ("système" if result.get("Class") == "os-pkgs" else result.get("Target", "?")))
             for result in report.get("Results") or [] for v in result.get("Vulnerabilities") or []}
     system = (report.get("Metadata") or {}).get("OS") or {}
     return {"system": f"{system.get('Family', '?')} {system.get('Name', '?')}", "ended": bool(system.get("EOSL")),

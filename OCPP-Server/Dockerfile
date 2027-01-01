@@ -16,7 +16,9 @@ LABEL \
 # (donc pas de compilation nécessaire sur la plupart des architectures), mais
 # cargo/rust est inclus en secours pour les architectures moins courantes
 # (armhf, i386) où aucune wheel pré-compilée n'est disponible.
-RUN apk add --no-cache \
+# L'image Alpine peut avoir du retard sur ses propres correctifs de sécurité.
+RUN apk upgrade --no-cache \
+    && apk add --no-cache \
         python3 \
         py3-pip \
         gcc \
