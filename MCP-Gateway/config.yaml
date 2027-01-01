@@ -2,6 +2,7 @@ name: "MCP Gateway"
 version: "0.17.0"
 slug: "mcp_gateway"
 image: "ghcr.io/nidobyte-fr/mcp-gateway"
+stage: experimental
 description: >-
   One authenticated MCP endpoint for Claude, ChatGPT or any MCP client, in
   front of MCP servers run inside the add-on (stdio) or reached over the

@@ -1,7 +1,7 @@
 name: Build & publish MCP-Gateway
 
 # Teste puis construit l'image multi-arch (amd64 + aarch64) de l'add-on
-# MCP-Gateway et la publie sur GHCR (uniquement depuis dev), sur le même
+# MCP-Gateway et la publie sur GHCR (une version nouvelle seulement), sur le même
 # modèle que ocpp-server-build.yml.
 #
 # Avant la publication :
@@ -85,10 +85,14 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
+      publish: ${{ steps.publish.outputs.publish }}
     steps:
       - uses: actions/checkout@v7
       - id: version
         run: echo "version=$(yq -r .version ${{ env.APP_DIR }}/config.yaml)" >> "$GITHUB_OUTPUT"
+      - id: publish
+        name: Cette version est-elle déjà publiée ?
+        run: sh .github/scripts/published.sh "${REGISTRY_PREFIX#ghcr.io/}/$IMAGE_NAME" "${{ steps.version.outputs.version }}" "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
 
   init:
     name: Préparer la matrice de build
@@ -113,7 +117,7 @@ jobs:
     permissions:
       contents: read # checkout
       id-token: write # signature Cosign (token OIDC)
-      packages: write # push vers GHCR (seulement depuis dev, voir push ci-dessous)
+      packages: write # push vers GHCR (seulement une version nouvelle, voir published.sh)
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.init.outputs.matrix) }}
@@ -127,14 +131,14 @@ jobs:
           image: ${{ matrix.image }}
           image-tags: |
             ${{ needs.version.outputs.version }}
-          push: ${{ github.ref_name == 'dev' }}
+          push: ${{ needs.version.outputs.publish == 'true' }}
           version: ${{ needs.version.outputs.version }}
           context: ${{ env.APP_DIR }}
 
   manifest:
     name: Publier le manifeste multi-arch
     needs: [version, init, build]
-    if: github.ref_name == 'dev'
+    if: needs.version.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
       id-token: write # signature Cosign (token OIDC)
@@ -176,7 +180,7 @@ jobs:
   dockerhub:
     name: Docker Hub
     needs: [version, build, manifest]
-    # Sur main, « manifest » est sauté : l'image a déjà été publiée depuis dev.
+    # « manifest » est sauté quand l'image est déjà publiée, le cas habituel sur main.
     if: >-
       !failure() && !cancelled() && github.event_name != 'pull_request'
       && (github.ref_name == 'dev' || github.ref_name == 'main')
