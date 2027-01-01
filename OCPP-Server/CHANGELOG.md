@@ -1,3 +1,8 @@
+## 0.19.56
+
+- **Sécurité** : les composants d'Alpine sont mis à jour à la construction de l'image. Cela corrige trois failles élevées de BusyBox et de ses outils, présentes dans la 0.19.55.
+- Rien ne change dans son fonctionnement.
+
 ## 0.19.55
 
 - **Sécurité** : l'image repose désormais sur Alpine 3.24, qui reçoit des correctifs de sécurité jusqu'en juin 2028. La version précédente, Alpine 3.20, n'en recevait plus depuis avril 2026. Python passe de la version 3.12 à la 3.14.

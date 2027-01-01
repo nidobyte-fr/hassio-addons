@@ -13,7 +13,7 @@
       ],
       "platform": "linux",
       "logo": "https://raw.githubusercontent.com/nidobyte-fr/hassio-addons/main/OCPP-Server/icon.png",
-      "image": "ghcr.io/nidobyte-fr/ocppserver:0.19.55",
+      "image": "ghcr.io/nidobyte-fr/ocppserver:0.19.56",
       "restart_policy": "unless-stopped",
       "ports": [
         "8000:8000/tcp"

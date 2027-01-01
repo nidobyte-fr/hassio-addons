@@ -1,6 +1,6 @@
 {
   "name": "OCPP Server",
-  "version": "0.19.55",
+  "version": "0.19.56",
   "stage": "experimental",
   "slug": "ocppserver",
   "image": "ghcr.io/nidobyte-fr/ocppserver",

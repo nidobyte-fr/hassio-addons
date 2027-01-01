@@ -1,0 +1,60 @@
+name: Failles des images
+
+# Chaque lundi, Trivy cherche dans les images publiées (fiches de main et de dev)
+# les failles élevées ou critiques qui ont déjà un correctif. S'il y en a, un
+# ticket est ouvert ou mis à jour ; il se ferme quand il n'y en a plus.
+# Dependabot ne voit ni le système de base ni ce que l'image installe.
+#
+# Trivy a été piraté en mars 2026 (GHSA-69fq-xp46-6x23) : son installateur est
+# fixé par empreinte, sa version est fixe, et son job ne peut que lire.
+
+on:
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch: {}
+  pull_request:
+    paths:
+      - ".github/workflows/image-scan.yml"
+      - ".github/scripts/scan_images.py"
+
+permissions: {}
+
+jobs:
+  scan:
+    name: Analyser les images
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: v0.77.0
+      - run: pip install pyyaml
+      - run: python3 .github/scripts/scan_images.py scan report.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: report
+          path: report.json
+          retention-days: 7
+
+  ticket:
+    name: Ouvrir ou mettre à jour le ticket
+    needs: scan
+    if: github.event_name != 'pull_request' && github.ref_name == 'main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: report
+      - run: pip install pyyaml
+      - run: python3 .github/scripts/scan_images.py ticket report.json
+        env:
+          GH_TOKEN: ${{ github.token }}
