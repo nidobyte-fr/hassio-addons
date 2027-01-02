@@ -1,7 +1,8 @@
-name: "MCP Gateway"
+name: "MCP Gateway (bêta)"
 version: "0.17.0"
 slug: "mcp_gateway"
 image: "ghcr.io/nidobyte-fr/mcp-gateway"
+stage: experimental
 description: >-
   One authenticated MCP endpoint for Claude, ChatGPT or any MCP client, in
   front of MCP servers run inside the add-on (stdio) or reached over the
@@ -18,7 +19,7 @@ boot: auto
 ingress: true
 ingress_port: 8099
 panel_icon: mdi:hub-outline
-panel_title: "MCP Gateway"
+panel_title: "MCP Gateway (bêta)"
 
 # Servers file (mcp_servers.json) and the generated api_key.txt live in the
 # app config folder, mounted on /config (addon_configs share in Samba).

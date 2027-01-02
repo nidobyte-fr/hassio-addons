@@ -1,5 +1,7 @@
 # MCP Gateway
 
+**Bêta** : en usage réel, peut encore changer.
+
 Un seul point d'accès MCP, authentifié, pour Claude, ChatGPT ou tout client MCP, devant plusieurs serveurs MCP. Gestion par une page web.
 
 *One authenticated MCP endpoint for Claude, ChatGPT or any MCP client, in front of several MCP servers.*

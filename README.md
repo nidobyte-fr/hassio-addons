@@ -23,8 +23,8 @@ homework tracker.*
 
 | Add-on | Description | Architectures |
 |---|---|---|
-| [**MCP Gateway**](MCP-Gateway/) | Un seul endpoint MCP authentifié pour Claude, ChatGPT ou tout client MCP, devant des serveurs MCP lancés dans l'add-on ou joints par le réseau. Page de gestion dans le panneau latéral, catalogue de serveurs prêts à l'emploi (Synology, Home Assistant, GitHub...). Basé sur [agentgateway](https://agentgateway.dev). | amd64, aarch64 |
-| [**OCPP Backoffice Server**](OCPP-Server/) | Serveur OCPP 1.6 auto-hébergé (CSMS) : pilotage des bornes, suivi des coûts par véhicule et par tarif, programmation de charge, multi-utilisateurs, intégration Home Assistant via MQTT Discovery. | amd64, aarch64 |
+| [**MCP Gateway**](MCP-Gateway/) | Un seul endpoint MCP authentifié pour Claude, ChatGPT ou tout client MCP, devant des serveurs MCP lancés dans l'add-on ou joints par le réseau. Page de gestion dans le panneau latéral, catalogue de serveurs prêts à l'emploi (Synology, Home Assistant, GitHub...). Basé sur [agentgateway](https://agentgateway.dev). Bêta. | amd64, aarch64 |
+| [**OCPP Backoffice Server**](OCPP-Server/) | Serveur OCPP 1.6 auto-hébergé (CSMS) : pilotage des bornes, suivi des coûts par véhicule et par tarif, programmation de charge, multi-utilisateurs, intégration Home Assistant via MQTT Discovery. Bêta. | amd64, aarch64 |
 | [**MicroOcpp Simulator**](MicroOcppSimulator/) | Simule une borne OCPP 1.6 pour tester une supervision sans borne physique. | amd64, aarch64, armhf, armv7, i386 |
 | [**NidoJob**](NidoJob/) | Surveille les offres d'emploi des pages d'entreprises et des sites d'emploi (Indeed, HelloWork, LinkedIn) selon vos recherches. Bêta. | amd64, aarch64 |
 | [**NidoReplay**](NidoReplay/) | Replays de France TV et d'Arte et programme TV de la TNT, avec téléchargement automatique des nouveaux épisodes, rangés pour Plex, Emby ou Jellyfin. Bêta. | amd64, aarch64 |
@@ -46,7 +46,9 @@ la même image :
 
 ## Branches et images
 
-- `main` : versions publiées, stables ou bêta.
+- `main` : versions publiées, stables ou bêta. Une bêta a un numéro sous 1.0.0 ou
+  finissant par `-beta.N`, et « (bêta) » dans son nom. Quand une app stable a une
+  bêta plus récente, celle-ci a sa propre fiche à côté.
 - `dev` : versions en cours de test, installables en ajoutant le dépôt avec
   l'URL `https://github.com/nidobyte-fr/hassio-addons#dev`. Il s'affiche sous le
   nom « Nidobyte (dev) » dans la boutique.

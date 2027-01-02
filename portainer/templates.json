@@ -4,7 +4,7 @@
     {
       "id": 1,
       "type": 1,
-      "title": "OCPP Backoffice Server",
+      "title": "OCPP Backoffice Server (bêta)",
       "name": "ocppserver",
       "description": "Serveur OCPP 1.6 auto-hébergé (CSMS) : pilotage des bornes de recharge, coûts, programmation, MQTT.",
       "note": "Interface : <code>http://hôte:8000/admin</code>, compte <code>admin</code>. Bornes : <code>ws://hôte:8000/ocpp/identifiant</code>.",
@@ -52,7 +52,7 @@
     {
       "id": 2,
       "type": 1,
-      "title": "MCP Gateway",
+      "title": "MCP Gateway (bêta)",
       "name": "mcp-gateway",
       "description": "Un seul endpoint MCP authentifié pour Claude, ChatGPT ou tout client MCP, devant plusieurs serveurs MCP.",
       "note": "Page de gestion : <code>http://hôte:8099</code> (nom d'utilisateur libre). Endpoint MCP : <code>http://hôte:8780/mcp</code>.",
