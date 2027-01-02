@@ -8,6 +8,11 @@ suivi scolaire Brightspace.
 an MCP gateway for AI assistants (Claude, ChatGPT...), and a Brightspace
 homework tracker.*
 
+Présentation et captures : [OCPP Backoffice Server](https://nidobyte.fr/projets/ocpp-server.html),
+[MCP Gateway](https://nidobyte.fr/projets/mcp-gateway.html),
+[NidoParty](https://nidobyte.fr/projets/nidoparty.html) et
+[Brightspace Agenda](https://nidobyte.fr/projets/brightspace-agenda.html).
+
 [![Ajouter le dépôt à Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fnidobyte-fr%2Fhassio-addons)
 
 ## Installation
