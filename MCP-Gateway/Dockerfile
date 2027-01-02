@@ -8,7 +8,7 @@
 ARG AGENTGATEWAY_VERSION=v1.8.1
 FROM ghcr.io/agentgateway/agentgateway:${AGENTGATEWAY_VERSION} AS agentgateway
 
-FROM node:24-trixie-slim
+FROM node:26-trixie-slim
 
 ARG BUILD_VERSION
 ARG BUILD_ARCH

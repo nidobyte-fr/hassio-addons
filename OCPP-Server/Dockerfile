@@ -2,7 +2,7 @@
 # l'image de base se fixe directement ici.
 # Branche suivie jusqu'au 1er juin 2028 (https://alpinelinux.org/releases/).
 # Son Python est celui des tests, voir ocpp-server-build.yml.
-FROM alpine:3.24
+FROM alpine:3.25
 
 ARG BUILD_VERSION
 ARG BUILD_ARCH
